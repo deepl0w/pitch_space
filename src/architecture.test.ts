@@ -2235,3 +2235,25 @@ describe('the Status line every ADR carries', () => {
       .toEqual([]);
   });
 });
+
+/**
+ * No file in the repository carries a merge's conflict markers.
+ *
+ * A README merge was resolved by committing both sides with the markers
+ * still in, and it reached GitHub, where the user saw it. The README's own
+ * counts guard passed regardless: it found the first copy of the sentence it
+ * looks for and never saw the second. Every tracked text file, from git's
+ * own list rather than a walk, so an ignored build output is not read.
+ */
+describe('a merge left nothing behind', () => {
+  it('has no conflict markers in any tracked file', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const root = join(SRC, '..');
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\0').filter((f) => /\.(md|ts|tsx|js|mjs|json|css|html|sh|yml|conf)$/.test(f));
+    expect(tracked.length, 'git listed no files, so nothing was checked').toBeGreaterThan(100);
+    const marked = tracked.filter((f) => /^(<{7} |>{7} |={7}$)/m
+      .test(readFileSync(join(root, f), 'utf8')));
+    expect(marked, 'a conflict was committed with its markers still in').toEqual([]);
+  });
+});

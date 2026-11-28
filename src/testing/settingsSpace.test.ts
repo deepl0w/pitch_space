@@ -2,23 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISE_TYPES } from '../exercises/registry';
 import { optionIds, widestSettings, type AnyField } from './settingsSpace';
 
-/**
- * The helper the sweeps are built on, checked against its own promise.
- *
- * `widestSettings` is not a convenience. Four test files use it as the base
- * they vary one control from, on the understanding that everything else is
- * already open — so a pool it quietly fails to open is a pool none of them
- * reach, and every one of them still passes. That is the worst kind of
- * failure this project keeps finding: a guard that cannot fail, with the
- * difference here that one broken helper empties four guards at once.
- *
- * It was broken exactly that way. The fields are a list, not a dependency
- * graph, and `degree-id` happens to declare tonics before modes; opening
- * them in order opened the tonics the default mode can build and then
- * widened the mode, leaving the three tonics that widening had just made
- * available unselected. The sweeps asked no question in B, F♯ or C♯ minor
- * and said they had asked everything.
- */
+// Several sweeps vary one control from `widestSettings`, so a pool it fails
+// to open is one none of them reach, and they all still pass. Fields are a
+// list, not a dependency graph, so one control can widen another's options.
 
 type MultiField = Extract<AnyField, { kind: 'multi' }>;
 
@@ -30,11 +16,7 @@ function multiFields(): Array<{ id: string; field: MultiField }> {
 }
 
 describe('the widest settings a sweep can start from', () => {
-  /*
-    The hazard only exists where one control constrains another's options, so
-    a schema of static lists would pass the test below without exercising it.
-    This says the coupling is still there to get wrong.
-  */
+  // The hazard exists only where one control constrains another's options.
   it('is answering a question some field actually poses', () => {
     const coupled = multiFields().filter(({ field }) => typeof field.options === 'function');
     expect(coupled.map((f) => f.id).length,
@@ -55,12 +37,8 @@ describe('the widest settings a sweep can start from', () => {
   });
 
   it('leaves no option a field offers unselected', () => {
-    /*
-      Asked of what the panel would show lit rather than of the stored
-      value, because a field may store "none" and mean "all" — the tonics do.
-      What matters to a sweep is which values are in play, and `selected` is
-      the one reading of that both the panel and this agree on.
-    */
+      // Asked of what the panel shows lit, since a field may store "none"
+      // and mean "all", as the tonics do.
     const unopened: string[] = [];
     for (const type of EXERCISE_TYPES) {
       const widest = widestSettings(type);
@@ -75,12 +53,8 @@ describe('the widest settings a sweep can start from', () => {
   });
 
   it('does not depend on the order the schema lists the fields in', () => {
-    /*
-      The property underneath the two above, stated directly: reversing the
-      declaration order must not change where the widening lands. A single
-      pass fails this on `degree-id` whichever way round the list is, because
-      one of the two orders always resolves the dependent field first.
-    */
+      // Reversing the declaration order must not change the result; a single
+      // pass fails this one way round or the other.
     for (const type of EXERCISE_TYPES) {
       const reversed = {
         ...type,
@@ -94,12 +68,8 @@ describe('the widest settings a sweep can start from', () => {
 
 describe('resolving a field whose options depend on the settings', () => {
   it('refuses without them, rather than failing inside the field', () => {
-    /*
-      A missing argument used to reach the field as `undefined` and crash on
-      a property of it, which names the field rather than the caller that
-      forgot. The message has to say what is wanted, because the call site is
-      a sweep and the reader is whoever added the coupled field.
-    */
+      // The message must name what is wanted, since the reader is whoever
+      // added the coupled field, not the field itself.
     const coupled = multiFields().find(({ field }) => typeof field.options === 'function');
     expect(coupled, 'no coupled field to ask').toBeDefined();
     expect(() => optionIds(coupled!.field, undefined)).toThrow(/needs the settings/);

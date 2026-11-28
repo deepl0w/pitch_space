@@ -20,32 +20,13 @@ describe('makeRng', () => {
   });
 
   it('stays in [0, 1)', () => {
-    /*
-      Collected and asserted once, rather than twice per draw.
-
-      The draws were never the cost. Four hundred thousand `expect` calls
-      were: this took 1.6 seconds and the same loop reporting at the end
-      takes 6 milliseconds, and the proof sits in the test immediately below
-      — it draws the same 200,000 values from the same seed, asserts ten
-      times instead of four hundred thousand, and runs in 7ms.
-
-      That mattered beyond tidiness. At 1.6s against a 5000ms default this
-      sat inside the same margin that made the progression sweep fail on CI
-      and nowhere else, so it was a test reporting the runner rather than the
-      generator.
-
-      The diagnostic gets better rather than worse. Two bare comparisons
-      named the offending value; this names the draw it came from, which is
-      what you need to reproduce it.
-    */
+    // Collected and asserted once: an `expect` per draw made this slow enough
+    // to time out on CI. Reporting the draw index also helps reproduce it.
     const rng = makeRng(1);
     const outside: Array<{ draw: number; value: number }> = [];
     for (let i = 0; i < 200_000; i++) {
       const value = rng.next();
-      // A rejected range rather than two comparisons, which reads as the
-      // one question being asked. It is not a NaN fix: `expect(NaN)
-      // .toBeGreaterThanOrEqual(0)` fails too, checked rather than
-      // reasoned about, so the old pair caught NaN as well.
+      // Written negated so that NaN lands outside the range too.
       if (!(value >= 0 && value < 1)) outside.push({ draw: i, value });
     }
     expect(outside).toEqual([]);
@@ -60,9 +41,8 @@ describe('makeRng', () => {
   });
 
   it('refuses a seed that would not identify its own stream', () => {
-    // `>>> 0` used to coerce silently, so makeRng(0) and makeRng(2 ** 32) were
-    // one stream reporting two different seeds. Minting is the app layer's job
-    // under ADR 0005, so a bad seed is a bug there and has to say so.
+    // Coercing would make makeRng(0) and makeRng(2 ** 32) one stream under two
+    // seeds. Minting is the app layer's job under ADR 0005, so a bad seed throws.
     for (const seed of [-1, 1.5, NaN, Infinity, 2 ** 32, 2 ** 53]) {
       expect(() => makeRng(seed), `${seed}`).toThrow(/Seed must be an integer/);
     }

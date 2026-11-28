@@ -12,16 +12,8 @@ import type { Voice } from '../../audio/output/synth';
 import { SIMPLE_INTERVAL_NAMES } from '../../theory/interval';
 import { alwaysHears, hearsOverTime, noMicrophone } from '../testing/audioIn';
 
-/**
- * The one part of an exercise type written by hand, and therefore the one
- * part a property test cannot reach.
- *
- * Everything it could get wrong is an interaction: whether the interval is
- * sounded once or twice, whether the answer offered is the answer recorded,
- * whether the clock it reports started when the user first heard the notes or
- * when they last asked to hear them again. The grader next door is pure and
- * tested as such; none of this is.
- */
+// The hand-written part of the exercise, so what can go wrong is interaction:
+// how often it sounds, which answer is recorded, when the clock starts.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -29,17 +21,11 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-/** An audio out that records rather than sounds. */
-/**
- * A microphone that is not there, which is the honest default for a test
- * that is not about listening.
- *
- * Never `{ heard: true, notes: [] }`: that is a silent room, an answer the
- * exercise is entitled to grade, and a test that did not mean to supply an
- * answer would be supplying one. ADR 0047 is about keeping those two apart.
- */
+// No microphone, never `{ heard: true, notes: [] }`: a silent room is an
+// answer the exercise may grade (ADR 0047).
 const deaf: AudioIn = noMicrophone;
 
+/** An audio out that records rather than sounds. */
 function recordingAudio(): AudioOut & { plays: Voice[][] } {
   const plays: Voice[][] = [];
   return { plays, play: (voices) => { plays.push([...voices]); }, stopAll: () => {} };
@@ -51,9 +37,7 @@ let audio: ReturnType<typeof recordingAudio>;
 let responses: IntervalResponse[];
 
 beforeEach(() => {
-  // Faked so `afterItHasPlayed` costs nothing. The countdown on the
-  // listening control reads its first value on render, so it does not
-  // depend on a timer having fired.
+  // Faked so `afterItHasPlayed` costs nothing.
   vi.useFakeTimers({ shouldAdvanceTime: true });
   container = document.createElement('div');
   document.body.append(container);
@@ -87,13 +71,7 @@ function render(
     strict?: boolean;
     audioIn?: AudioIn;
     capture?: CaptureStyle;
-    /**
-     * Stands in for the drawn stave the screen hands down.
-     *
-     * A sentinel rather than a real `Score`: what these cases are about is
-     * *where it is put*, and drawing notation under jsdom would make them
-     * about vexflow instead.
-     */
+    /** Stands in for the drawn stave; a sentinel keeps vexflow out of jsdom. */
     answerStaff?: ReactNode;
   } = {},
 ) {
@@ -106,13 +84,7 @@ function render(
       audio={audio}
       audioIn={audioIn}
       capture={capture}
-      /*
-        Only once there is an answer, which is when the screen hands one
-        down — `answerScore` is null until the question has been graded.
-        Defaulting it to a node regardless put a stave in the sound box on
-        unanswered questions and took the replay control off three cases
-        that had nothing to do with staves.
-      */
+      // Only once graded, as the screen does: `answerScore` is null until then.
       answerStaff={answerStaff ?? (result ? <div data-testid="staff" /> : undefined)}
     />
   );
@@ -131,57 +103,19 @@ const VERDICTS = ['right', 'wrong'];
 const NOT_A_VERDICT = ['choice', 'playable'];
 
 /**
- * What a chip is marked as, with everything that is not a verdict removed.
- *
- * These cases are about the marking and nothing else. Comparing the whole
- * `className` also pinned `playable`, which says whether the chip can be
- * pressed to hear its interval — a different question, asserted by its own
- * cases below, and one that made three unrelated tests fail when it was
- * added.
- *
- * **Kept as the verdicts to keep rather than the others to drop**, which is
- * not the same fix. Naming what to remove leaves the next class added
- * breaking these three cases again, exactly as `playable` did — the list
- * grows once per incident and only ever after one. Naming what to keep ends
- * that, at the price of a new verdict passing unnoticed, which is why the
- * case below exists: it fails the moment a chip carries a class neither list
- * knows, so the warning arrives in the one case whose job it is instead of
- * in three that are about something else.
+ * What a chip is marked as, verdict classes only.
+ * Lists what to keep rather than what to drop so new classes do not break
+ * these cases; the "carries no chip class" case catches a new verdict.
  */
 const marking = (button: HTMLButtonElement) =>
   [...button.classList].filter((c) => VERDICTS.includes(c)).join(' ');
-/*
-  Named rather than "the first button in `.actions`", which is what this was
-  until a second control moved in beside it. The case below asserts that a
-  read interval offers no replay, and the positional selector made that case
-  pass or fail on the order of two unrelated buttons — it went red for
-  finding "Play your answer", which is a control that should be there.
-*/
-/*
-  Searched over the whole prompt rather than inside `.actions`, because the
-  replay control moved: a listening question now puts its sound in a box of
-  its own, the way a reading one puts its staff there. Scoping a search to
-  the container something currently sits in is the same positional
-  assumption as finding it by index, one level up.
-*/
-/*
-  Found by its accessible name rather than by its text, because it has no
-  text: the control is a play triangle. That is also the better test — it
-  fails if the icon button loses the name a screen reader needs, which is
-  the one way this control can become unusable without looking broken.
-*/
+// Found anywhere by accessible name, not by position or text: the control
+// is an icon, and losing its name would make it unusable without looking broken.
 const replay = () => ([...container.querySelectorAll('button')]
   .find((b) => /play it again|^stop$/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))
   ?? null) as HTMLButtonElement;
 
-/**
- * Let the passage the question sounds on mount finish.
- *
- * The one control in the sound box is a stop while a passage is sounding,
- * so a test that presses it straight after mounting stops the question
- * rather than replaying it. Waiting the passage out is what a learner
- * does, and these cases are about what happens afterwards.
- */
+/** Let the passage sounded on mount finish, since the box's control is a stop while it plays. */
 const afterItHasPlayed = () => {
   act(() => { vi.advanceTimersByTime(PASSAGE_MS); });
 };
@@ -198,16 +132,14 @@ describe('sounding the interval', () => {
   });
 
   it('plays it once under a double mount, not twice over itself', () => {
-    // StrictMode mounts, unmounts and remounts deliberately; without the
-    // guard the two notes are heard on top of each other.
+    // StrictMode remounts deliberately; without the guard the notes overlap.
     render(exercise(), { strict: true });
     expect(audio.plays).toHaveLength(1);
   });
 
   it('plays it again when asked, and no more often than asked', () => {
     render(exercise());
-    // Each press replays, and each replay has to be waited out before the
-    // control is a play again rather than a stop.
+    // Each replay has to be waited out before the control is a play again.
     afterItHasPlayed();
     click(replay());
     afterItHasPlayed();
@@ -238,9 +170,8 @@ describe('sounding the interval', () => {
     const ex = exercise({ presentation: 'read', semitones: 7 });
     render(ex, { settings: { ...INTERVAL_DEFAULTS, semitones: [3, 7] } });
     click(choiceFor(7));
-    // No latency, because the clock starts at the first hearing and there
-    // was none. Omitted rather than zero: zero would be the strongest
-    // possible evidence of an instant answer.
+    // No latency: there was no hearing to start the clock. Omitted rather
+    // than zero, which would claim an instant answer.
     expect(responses).toEqual([{ semitones: 7 }]);
   });
 
@@ -251,9 +182,6 @@ describe('sounding the interval', () => {
       act(() => root.unmount());
       root = createRoot(container);
       render(exercise({ direction }));
-      // Wherever it sits: the caption follows the sound, which moved into
-      // a box of its own. What matters is that the learner is told, not
-      // which container tells them.
       expect(container.textContent, `no caption for ${direction}`).toContain(caption);
     }
   });
@@ -261,14 +189,8 @@ describe('sounding the interval', () => {
 
 describe('the answers on offer', () => {
   it('offers exactly the intervals the generator was allowed to draw from', () => {
-    // Offering one the exercise could not have used is a free elimination;
-    // omitting one it could have used takes the right answer off the screen.
-    //
-    // Read off the exercise rather than the live settings, which is the
-    // fix for the pool being narrowed mid-question: the buttons used to
-    // follow the panel while the answer stayed fixed at generation, so
-    // unticking the answer left nothing correct to click and recorded a
-    // wrong attempt for a question nobody was asked.
+    // Read off the exercise rather than the live settings, so narrowing the
+    // pool mid-question cannot take the right answer off the screen.
     const settings: IntervalSettings = { ...INTERVAL_DEFAULTS, semitones: [3, 4, 7] };
     const asked = generateInterval({ seed: 7919, settings });
     render(asked, { settings });
@@ -277,14 +199,8 @@ describe('the answers on offer', () => {
   });
 
   it('keeps offering them after the panel is narrowed under it', () => {
-    /*
-      The case the fix exists for. The exercise was generated when the
-      pool still held its answer; the settings handed to the prompt no
-      longer do. The buttons must be the ones the question was asked
-      with, or the learner is shown a question with no correct answer on
-      it — and the attempt that follows is recorded against an item ADR
-      0007 says they were never asked.
-    */
+    // The exercise was generated before the pool was narrowed; the buttons
+    // must be the ones it was asked with (ADR 0007).
     const asked = generateInterval({
       seed: 7919,
       settings: { ...INTERVAL_DEFAULTS, semitones: [0, 12] },
@@ -318,7 +234,7 @@ describe('answering', () => {
 
   it('measures from the first hearing, not from the last replay', () => {
     // A user who needs three listens has not answered quickly, and
-    // restarting the clock on each replay would record that they had.
+    // Restarting the clock on each replay would record a slow answer as quick.
     let now = 10_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
 
@@ -332,23 +248,9 @@ describe('answering', () => {
   });
 
   it('carries no chip class these cases do not know about', () => {
-    /*
-      What keeps `marking` honest. It reads the verdicts it is told to read,
-      so a third one added later would be dropped in silence and every
-      marking case would go on passing while saying nothing.
-
-      Swept over the states a chip has rather than one of them, because the
-      classes differ between them: an unmarked chip carries no verdict, and
-      `playable` only appears where a marked chip has something to sound.
-
-      **The reading state contributes nothing today and is swept anyway.**
-      Removing it fails nothing — this collects a union, and reading only
-      ever *lacks* `playable` where listening has it, so it can add no class
-      the other two did not. It is here so that a class reading alone grows
-      is seen rather than silently exempt, which is a claim about the future
-      and not evidence for the assertion below. Said outright because an
-      inert line in a sweep reads exactly like a load-bearing one.
-    */
+      // Keeps `marking` honest: a new verdict class would otherwise be dropped
+      // silently. Swept over every chip state since the classes differ; the
+      // reading state adds nothing today and guards a future class.
     const ex = exercise({ semitones: 7 });
     const settings: IntervalSettings = { ...INTERVAL_DEFAULTS, semitones: [3, 4, 7] };
     const read: IntervalSettings = { ...settings, presentation: 'read' };
@@ -361,8 +263,7 @@ describe('answering', () => {
 
     render(ex, { settings });
     collect();
-    // `wrong` needs a chip the user actually chose, and that is the
-    // component's own state rather than anything the result carries.
+    // `wrong` needs a chip the user actually chose, which is component state.
     click(choiceFor(3));
     render(ex, { settings, result });
     collect();
@@ -373,7 +274,7 @@ describe('answering', () => {
     expect([...seen].filter((c) => !known.includes(c)).sort(),
       'a chip grew a class: if it is a verdict add it to VERDICTS, else to NOT_A_VERDICT')
       .toEqual([]);
-    // And that the sweep reached the states it names, or it proves nothing.
+    // The sweep must reach the states it names, or it proves nothing.
     expect([...seen].sort(), 'the sweep never produced a marked, playable chip')
       .toEqual(known.sort());
   });
@@ -383,7 +284,6 @@ describe('answering', () => {
     const settings: IntervalSettings = { ...INTERVAL_DEFAULTS, semitones: [3, 4, 7] };
     render(ex, { settings });
     click(choiceFor(3));
-    // The screen grades and hands the result back down.
     render(ex, { settings, result: gradeInterval(ex, { semitones: 3 }) });
 
     expect(marking(choiceFor(7))).toBe('right');
@@ -403,8 +303,7 @@ describe('answering', () => {
   });
 
   it('shows the verdict the grader phrased, and says which it was in words', () => {
-    // A verdict carried only by a colour is no verdict at all to a
-    // colour-blind user.
+    // A verdict carried only by colour is none to a colour-blind user.
     const ex = exercise({ semitones: 7 });
     const wrong = gradeInterval(ex, { semitones: 3 });
     render(ex, { result: wrong });
@@ -419,9 +318,7 @@ describe('answering', () => {
   });
 
   it('takes one answer and no more', () => {
-    // A second response is a second attempt at an exercise whose answer is
-    // already on screen, and recording it would tell the schedule
-    // something untrue.
+    // A second response would record a second attempt at an answered question.
     const ex = exercise({ semitones: 7 });
     const settings: IntervalSettings = { ...INTERVAL_DEFAULTS, semitones: [3, 7] };
     render(ex, { settings });
@@ -430,13 +327,8 @@ describe('answering', () => {
     expect(responses).toHaveLength(1);
 
     render(ex, { settings, result: gradeInterval(ex, { semitones: 3 }) });
-    /*
-      The marked chips are pressable now — they play their interval — so
-      "no second answer" is about what is *recorded*, not about what is
-      disabled. Pressing the right answer after answering wrongly is the
-      exact move this guards, and it is now a thing the learner is invited
-      to do.
-    */
+    // The marked chips play their interval now, so this is about what is
+    // recorded, not what is disabled.
     click(choiceFor(7));
     expect(responses, 'hearing a chip was recorded as an answer').toHaveLength(1);
     click(choiceFor(3));
@@ -444,19 +336,8 @@ describe('answering', () => {
   });
 
   it('can still be heard again after it has been answered', () => {
-    /*
-      Hearing it again next to the right answer is how the ear learns the
-      interval it just got wrong, and that has to survive the stave taking
-      the sound box over.
-
-      **It is a different control now and the capability is the claim.**
-      The box's own replay is gone — once the question is answered the box
-      holds the stave instead of the wave — so the question is heard again
-      by pressing the chip that names it, which is the control the learner
-      was pointed at for exactly this. Asserting the chip rather than the
-      box is what keeps this case about the learner being able to hear it
-      rather than about which button does it.
-    */
+      // Once answered the box holds the stave, so the interval is heard again
+      // by pressing its chip; the capability is the claim, not the control.
     const ex = exercise();
     render(ex, { result: gradeInterval(ex, { semitones: 0 }) });
     afterItHasPlayed();
@@ -473,33 +354,8 @@ describe('answering', () => {
 });
 
 /**
- * Answering by playing, which is the brief's central promise and the one
- * path where "the user got it wrong" and "the user never answered" arrive
- * through the same function.
- *
- * ADR 0047 is the whole of the care here. A refused microphone, a device
- * that is not there, and a take with nothing readable in it are not wrong
- * answers: grading them resets the item's streak, drops it down the review
- * ladder, and drags the figure on the home card, for a question the player
- * was never able to answer. So every case below that is not a real reading
- * asserts that **nothing was responded**, not merely that the response was
- * sensible.
- */
-/**
- * Hearing a wrong answer against the right one.
- *
- * Asked for directly: *"for the listening exercises i want to be able to
- * play again also the wrong answer to compare between expected and what i
- * answered"*. The claim worth holding is not that two controls exist — it is
- * that they sound **different intervals from the same note**, which is what
- * makes it a comparison rather than two unrelated sounds.
- *
- * **It was a pair of extra buttons and is now the marked chips**, after
- * *"instead of adding buttons the user should be allowed to click the answer
- * buttons to hear them — the right and wrong ones"*. The cases below moved
- * with it rather than being rewritten: what they assert about the sound is
- * unchanged, because the sound is what was asked for and the buttons were
- * only ever how it was reached.
+ * Hearing a wrong answer against the right one via the marked chips: the
+ * claim is that they sound different intervals from the same note.
  */
 describe('comparing a wrong answer with the right one', () => {
   /** The chips that play something: the right answer and the one chosen. */
@@ -519,13 +375,6 @@ describe('comparing a wrong answer with the right one', () => {
   });
 
   it('offers only the one after a right answer', () => {
-    /*
-      One rather than none, and that is a change. With a pair of extra
-      buttons there was nothing to offer when the answer was right — two
-      controls for one sound would have been absurd. The chip is already on
-      the screen and already marked, so making it playable costs no room,
-      and hearing the interval you just named is worth having.
-    */
     const ex = exercise();
     render(ex);
     click(choiceFor(ex.semitones));
@@ -536,12 +385,8 @@ describe('comparing a wrong answer with the right one', () => {
   });
 
   it('leaves the chips that mean nothing unpressable', () => {
-    /*
-      The row must not become a keyboard. Every chip playable would invite
-      working the answer out by ear after the fact, which is the opposite of
-      the exercise — so only the two that carry a meaning respond, and the
-      rest stay disabled rather than silently doing nothing.
-    */
+      // Only the two meaningful chips play; making every chip playable would
+      // invite working the answer out by ear afterwards.
     const ex = exercise();
     const wrong = answerWrongly(ex);
     for (const button of choices()) {
@@ -552,13 +397,8 @@ describe('comparing a wrong answer with the right one', () => {
     }
   });
 
-  /*
-    Driven from a generated exercise rather than one with fields overridden
-    onto it: `semitones` and `pitches` are two views of one fact, and
-    setting the first alone makes a fixture that cannot occur — which is
-    how the first version of this case came to expect an interval the
-    exercise was never asking about.
-  */
+  // Generated rather than overridden: `semitones` and `pitches` are two
+  // views of one fact, and setting one alone makes an impossible fixture.
   const ascending = () => {
     for (let seed = 1; seed < 400; seed += 1) {
       const drawn = generateInterval({ seed, settings: INTERVAL_DEFAULTS });
@@ -585,8 +425,7 @@ describe('comparing a wrong answer with the right one', () => {
   });
 
   it('keeps the contour when the question descended', () => {
-    // A rising version of a falling interval is a different sound, and the
-    // comparison is about the distance rather than the direction.
+    // The comparison is about distance, so a falling question stays falling.
     const settings = intervalSettingsSchema.coerce({
       presentation: 'listen', directions: ['down'],
     });
@@ -604,6 +443,8 @@ describe('comparing a wrong answer with the right one', () => {
   });
 });
 
+// A refusal, a missing device and an unreadable take are not wrong answers
+// (ADR 0047), so those cases assert nothing was responded.
 describe('answering by playing', () => {
   const note = (frequencyHz: number | null, startSeconds = 0) => (
     { startSeconds, durationSeconds: 0.5, frequencyHz }
@@ -621,8 +462,7 @@ describe('answering by playing', () => {
   };
 
   it('offers the control at all', () => {
-    // The guard on every case below: all of them pass against a prompt with
-    // no such button, by finding nothing and responding nothing.
+    // Guards every case below, which would pass vacuously with no such button.
     render(exercise());
     expect(playAnswer(), 'no control for answering by playing').toBeTruthy();
   });
@@ -661,16 +501,8 @@ describe('answering by playing', () => {
     expect(responses, 'a silent take was graded as an answer').toEqual([]);
   });
 
-  /**
-   * The ambiguity is the machine's, and has to read as the machine's.
-   *
-   * Reported from outside: a learner who re-struck a note before committing
-   * to it was told they were wrong, in the same wording and the same tally
-   * as a clean miss, with nothing saying a third note had arrived. Both
-   * halves matter — not scoring it, and saying *which* way the take could
-   * not be read. "I did not hear two notes" said to someone who played
-   * three is the app telling them something false about their own playing.
-   */
+  // A re-struck note must not be scored, and the message must say three
+  // notes were heard rather than fewer than two.
   it('does not answer a take with a third note in it', async () => {
     render(exercise({ semitones: 4 }), {
       audioIn: hearing(note(440), note(440, 1), note(554.365, 2)),
@@ -720,18 +552,8 @@ describe('answering by playing', () => {
     expect(container.textContent).toMatch(/14 semitones/);
   });
 
-  /**
-   * Keeping the microphone open, which is the learner's own description of
-   * what they wanted: *register a note played and then take the next one
-   * as the interval group*.
-   *
-   * The point is that the take ends **when the second note arrives**
-   * rather than when a window closes — so a learner who has finished
-   * playing is answered, instead of waiting out the rest of a timer they
-   * cannot see. The polls are counted because arriving at the right answer
-   * does not show that: a double revealing everything at once would give
-   * the same response and prove nothing about when it stopped.
-   */
+  // The take ends when the second note arrives, not when a window closes.
+  // Polls are counted because the right answer alone does not show when it stopped.
   it('answers as soon as the second note arrives, rather than waiting the take out', async () => {
     const microphone = hearsOverTime([note(440), note(554.365, 1), note(659.255, 2)]);
     render(exercise({ semitones: 4 }), { audioIn: microphone, capture: 'continuous' });
@@ -743,8 +565,7 @@ describe('answering by playing', () => {
   });
 
   it('presses for a fixed take when that is what was asked for', async () => {
-    // The control: the same double, the same notes, and with `press` the
-    // whole take arrives — so the reading sees three notes and refuses.
+    // The control: with `press` the whole take arrives, so three notes are read and refused.
     const microphone = hearsOverTime([note(440), note(554.365, 1), note(659.255, 2)]);
     render(exercise({ semitones: 4 }), { audioIn: microphone, capture: 'press' });
     await answerByPlaying();
@@ -762,21 +583,8 @@ describe('answering by playing', () => {
 });
 
 
-/**
- * Where the revealed stave lands, which is different in the two modes.
- *
- * **Written because changing it broke the other mode in silence.** Moving
- * the answer's stave into the sound box, so a listening question stops
- * growing a second panel when it is answered, took it off a *reading*
- * question altogether — the question's own stave goes null the moment it is
- * answered and `answerScore` is what replaces it, so diverting that to a box
- * reading mode does not render left nothing at all. Every test passed. It
- * was found by looking at the page.
- *
- * So both modes are asserted, and the listening case asserts containment
- * rather than presence: "a stave is on the screen" was true throughout the
- * defect this is about, because the screen was drawing it in its own box.
- */
+// Where the revealed stave lands differs by mode. Both are asserted, and the
+// listening case asserts containment: a stave in the wrong box is still "present".
 describe('the revealed stave', () => {
   const staff = () => container.querySelector('[data-testid="staff"]');
 
@@ -790,11 +598,7 @@ describe('the revealed stave', () => {
   });
 
   it('is still shown when the question was read', () => {
-    /*
-      The regression, stated as its own case. A reading question has no
-      sound box, so a stave that only ever goes inside one disappears the
-      moment the question is answered.
-    */
+      // A reading question has no sound box, so the stave must not depend on one.
     const read = { ...INTERVAL_DEFAULTS, presentation: 'read' as const };
     const ex = generateInterval({ seed: 1, settings: read });
     render(ex, { settings: read, result: gradeInterval(ex, { semitones: ex.semitones }) });

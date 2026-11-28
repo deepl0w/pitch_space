@@ -6,15 +6,8 @@ import { Calibration } from './Calibration';
 import { settingsStore } from '../../state/settingsStore';
 import { SETUP_MENU, entryFor } from '../menu';
 
-/**
- * The calibration screen, which exists to make one distinction visible.
- *
- * ADR 0018: null is not zero. Most users will never calibrate, so "not
- * measured" is the normal state rather than an edge case, and a screen that
- * showed it as `0 ms` would be making a claim about their hardware that
- * nobody checked — and making it in the one place a user would go to find
- * out whether anybody had.
- */
+// The calibration screen. ADR 0018: null is not zero, and "not measured" is
+// the normal state, so it must never be shown as `0 ms`.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -51,8 +44,6 @@ describe('what the screen says about an uncalibrated device', () => {
   });
 
   it('says plainly that nothing here is required', () => {
-    // A musician who opens this, reads it and leaves has done nothing
-    // wrong, and the screen has to be the thing that tells them so.
     screen = mount();
     expect(screen.text()).toContain('Nothing here is required');
   });
@@ -64,15 +55,8 @@ describe('what the screen says about an uncalibrated device', () => {
 });
 
 describe('setting it by hand', () => {
-  /**
-   * Type into a controlled input the way a person does.
-   *
-   * Assigning `.value` is not enough: React caches the last value it set on
-   * the node and skips the change when it sees the same one back, so the
-   * component never hears it and the test asserts against a field nobody
-   * filled in. Going through the prototype's setter updates the node
-   * without touching React's cache, which is what a real keystroke does.
-   */
+  // Type into a controlled input the way a person does. Assigning `.value`
+  // alone is skipped by React's value cache; the prototype setter is not.
   function type(value: string) {
     const input = screen.input();
     const setter = Object.getOwnPropertyDescriptor(
@@ -96,13 +80,7 @@ describe('setting it by hand', () => {
     expect(screen.text()).toContain('set by you');
   });
 
-  /**
-   * Zero typed by hand is a real answer and has to survive.
-   *
-   * It is the one value where the distinction this whole record is about
-   * becomes a user-visible bug: a screen that treated 0 as "nothing
-   * entered" would silently discard a deliberate setting.
-   */
+  // A screen that treated 0 as "nothing entered" would discard a deliberate setting.
   it('accepts a typed zero, which is a setting and not an absence', () => {
     screen = mount();
     type('0');
@@ -130,16 +108,8 @@ describe('setting it by hand', () => {
   });
 });
 
-/**
- * The screen has to come back, whatever the audio did.
- *
- * `measureInputLatency` resolves with a refusal for every failure it
- * anticipates, which made the handler read as though it could not reject.
- * The audio graph it builds can throw, and then the button sat on
- * "Listening…" for ever — no error, no way back, on the one screen whose
- * job is to be optional. A user watched it hang past forty seconds
- * against a measurement that takes five.
- */
+// `measureInputLatency` refuses for every failure it anticipates, but the
+// audio graph can still throw; the screen must not hang on "Listening…".
 describe('when the measurement goes wrong', () => {
   it('comes back to a button the user can press again', async () => {
     const broken = () => Promise.reject(new Error('the audio graph threw'));
@@ -171,7 +141,6 @@ describe('forgetting a setting', () => {
 describe('the menu entry', () => {
   it('is listed under setup rather than among the exercises', () => {
     expect(SETUP_MENU.map((e) => e.route)).toContain('calibration');
-    // The entry resolves to calibration's own, rather than to a fallback.
     expect(entryFor('calibration').route).toBe('calibration');
   });
 });

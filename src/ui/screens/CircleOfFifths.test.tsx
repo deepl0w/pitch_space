@@ -6,23 +6,9 @@ import { CircleOfFifths, GLYPH_HEIGHT } from './CircleOfFifths';
 import { CIRCLE } from '../../theory/circle';
 import { keyName } from '../../theory/key';
 
-/**
- * What each wedge of the circle claims about key signatures.
- *
- * Three of the twelve positions carry two spellings, and the screen used to
- * print one accidental count for both: the wedge naming D♭ and C♯ said "5♭",
- * which is right for D♭ and wrong for C♯ by two accidentals and the wrong
- * symbol. B over C♭ said "5♯" where C♭ has seven flats.
- *
- * That is the worst thing this screen can do. Its whole job is teaching key
- * signatures, and a learner reading it has no way to know the number under
- * the name is not the number for that name. A wrong note is a bug; a wrong
- * fact taught confidently is the screen failing at the one thing it is for.
- *
- * Checked against `CIRCLE` rather than against a list of the three positions
- * that happen to pair today, so a change to how keys are enumerated cannot
- * quietly take a wedge out of the sweep.
- */
+// Each wedge's key-signature claims. Three positions carry two spellings,
+// and each spelling must show its own signature (C♯ is 7♯, not D♭'s 5♭).
+// Swept over `CIRCLE` so a change to key enumeration cannot drop a wedge.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -45,15 +31,9 @@ afterEach(() => {
   container.remove();
 });
 
-/**
- * Every label of one kind, in the order they are drawn down the wedge.
- *
- * A stacked pair is two `text` elements sharing an `x` and differing in
- * `y`, so a wedge is identified by its `x` rather than by a single
- * element. A signature is a `tspan` inside its key's name and has no `y`
- * of its own, so it is ordered by the line it sits on. Assertions stay
- * about what a wedge *says* rather than about which branch drew it.
- */
+// Every label of one kind, in drawing order down the wedge. A wedge is
+// identified by `x`; a signature is a `tspan` with no `y`, so it is ordered
+// by its line.
 function lines(scope: Element | null, selector: string): string[] {
   if (scope === null) return [];
   return [...scope.querySelectorAll(selector)]
@@ -97,9 +77,8 @@ describe('every wedge of the circle', () => {
   });
 
   it('keeps the signatures in the order of the names above them', () => {
-    // The pairing is only legible because the rows line up: second line of
-    // names to second line of signatures. Stacking them in different orders
-    // would be worse than printing one, because it would look deliberate.
+    // Rows must line up name-to-signature; mismatched order would look
+    // deliberate and mislead.
     for (const [i, position] of CIRCLE.entries()) {
       const wedge = wedges()[i];
       const names = [...wedge.querySelectorAll('.wedge-label:not(.wedge-label-minor)')]
@@ -114,12 +93,7 @@ describe('every wedge of the circle', () => {
 });
 
 describe('the enharmonic positions', () => {
-  /**
-   * The guard against the sweep above passing vacuously.
-   *
-   * If every position carried one spelling, all three tests would be green
-   * and would be asserting nothing about the defect they exist for.
-   */
+  /** Guard: with one spelling per position, the sweep above is vacuous. */
   it('are there to be got wrong', () => {
     const paired = CIRCLE.filter((p) => p.major.length > 1);
     expect(paired.length).toBeGreaterThan(0);
@@ -128,46 +102,19 @@ describe('the enharmonic positions', () => {
   it('name two keys whose signatures genuinely differ', () => {
     for (const position of CIRCLE.filter((p) => p.major.length > 1)) {
       const counts = new Set(position.major.map((k) => expected(k.accidentals)));
-      // D♭/C♯ is 5♭ against 7♯, B/C♭ is 5♯ against 7♭, G♭/F♯ is 6♭ against
-      // 6♯ — same number, opposite symbol. None of the three is a case where
-      // printing one count would have been harmless.
+      // None of the three pairs is one where printing one count would be harmless.
       expect(counts.size).toBe(position.major.length);
     }
   });
 });
 
-/**
- * Nothing a wedge draws may sit on top of anything else it draws.
- *
- * This is the assertion three attempts at this screen did without, and all
- * three shipped something that still overlapped. The first stacked two
- * names 11px apart under 11px type; the second moved the gap to `em` on a
- * `dy` attribute and changed nothing on the page; the third separated the
- * names properly and left the signature ring, drawn at a fixed radius for
- * one line of names, printing straight through the two.
- *
- * Each of those was checked by a test about the thing that had just been
- * moved — do the two names differ in `y` — and each passed while the wedge
- * was still unreadable. The property that actually has to hold is about
- * every pair of labels in the wedge, not about the pair under repair, and
- * it is the one worth paying a box-intersection test for.
- *
- * A signature is now a `tspan` inside its name, so it is one text run with
- * it and cannot collide with it by construction; what remains checkable
- * here is the stacking, and it is checked exhaustively.
- */
+// No label in a wedge may overlap another: the property holds over every
+// pair, not just the pair under repair. A signature is a `tspan` inside its
+// name, so only the stacking is checked here.
 describe('what a wedge draws', () => {
-  /**
-   * An approximate ink box for an SVG label.
-   *
-   * jsdom measures no text, so both dimensions are modelled. The width is
-   * a generous estimate — 0.62em per character is wide for digits and
-   * narrow for nothing in this alphabet. The height is not an estimate but
-   * {@link GLYPH_HEIGHT}, read off `getBBox` in Chrome, and using it here
-   * is the whole point: the first version of this test modelled a line as
-   * 1.0em tall, agreed with a layout that left the stacked pairs touching
-   * by 1.7px, and passed. A box test is only as good as its box.
-   */
+  // An approximate ink box for an SVG label. jsdom measures no text, so width
+  // is a generous estimate and height is `GLYPH_HEIGHT`, measured in
+  // Chrome; a box test is only as good as its box.
   function box(el: Element) {
     const size = Number(el.getAttribute('font-size'));
     const x = Number(el.getAttribute('x'));
@@ -196,27 +143,15 @@ describe('what a wedge draws', () => {
   });
 
   it('has wedges that draw enough labels for that to mean something', () => {
-    // Twelve positions, three of which name two keys: fifteen names and
-    // fifteen minors. A wedge drawing one label can never fail the sweep
-    // above, so the sweep is only worth having if most of them draw more.
+    // A wedge with one label cannot fail the sweep, so most must draw more.
     const counts = CIRCLE.map((_, i) => wedges()[i].querySelectorAll('text').length);
     expect(counts.filter((n) => n > 2).length).toBe(3);
     expect(Math.min(...counts)).toBe(2);
   });
 });
 
-/**
- * The stack spacing has to follow the type size, because one component
- * sets two rows at two sizes.
- *
- * It was a fixed 11px: comfortable under an 8px signature, and exactly the
- * glyph height under an 11px major name — so the three enharmonic majors
- * printed B over C♭, G♭ over F♯, D♭ over C♯ at the same point, while the
- * minor ring one step in, with identical markup, read cleanly. Found by
- * the user role, by comparing the two rings rather than reading either
- * alone; a test that checked only "two lines are present" passed
- * throughout.
- */
+// Stack spacing must follow the type size, because one component sets two
+// rows at two sizes; a fixed gap overlapped the larger majors.
 describe('stacking two spellings on one wedge', () => {
   it('gives the two spellings different y, on every row that stacks', () => {
     const stacked = [...container.querySelectorAll('g')]
@@ -231,8 +166,7 @@ describe('stacking two spellings on one wedge', () => {
       const ys = group.map((t) => Number(t.getAttribute('y')));
       const sizes = group.map((t) => Number(t.getAttribute('font-size')));
       expect(new Set(ys).size, `${group.map((t) => t.textContent)} share a y`).toBe(ys.length);
-      // And far enough apart to clear the glyphs: the gap has to beat the
-      // type size, which is the thing the first version got wrong.
+      // The gap has to beat the type size to clear the glyphs.
       expect(Math.abs(ys[1] - ys[0])).toBeGreaterThan(Math.max(...sizes));
     }
   });
@@ -251,9 +185,8 @@ describe('stacking two spellings on one wedge', () => {
   });
 
   it('keeps each signature on the line of the key it belongs to', () => {
-    // The defect this screen exists to not have: D♭'s five flats printed
-    // against C♯. Checked as containment within one text run rather than
-    // as two coordinates that happen to agree.
+    // Checked as containment within one text run, not as coordinates that
+    // happen to agree.
     for (const [i, position] of CIRCLE.entries()) {
       const names = [...wedges()[i].querySelectorAll('.wedge-label:not(.wedge-label-minor)')]
         .sort((a, b) => Number(a.getAttribute('y')) - Number(b.getAttribute('y')));

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fft, hannWindow, isPow2, nextPow2 } from './fft';
 
-/**
- * The reference the fast transform is held to.
- *
- * O(N²) and written straight from the definition, so it has nowhere to hide a
- * bug that the butterfly version could share. Every agreement test below runs
- * at a size small enough that the quadratic cost does not matter.
- */
+/** The reference: O(N²) straight from the definition, so it cannot share a butterfly bug. */
 function naiveDft(re: readonly number[], im: readonly number[]): { re: number[]; im: number[] } {
   const n = re.length;
   const outRe = new Array<number>(n).fill(0);
@@ -111,9 +105,7 @@ describe('the fast transform against the definition', () => {
 });
 
 describe('a pure tone', () => {
-  // A tone at exactly bin k completes a whole number of cycles in the frame,
-  // so there is nothing for it to leak into. Anything the transform gets wrong
-  // about phase or ordering shows up here as energy somewhere else.
+  // A whole number of cycles leaks nowhere, so phase or ordering errors show as stray energy.
   it('lands in a single bin when its period divides the frame exactly', () => {
     const n = 1024;
     const bin = 37;
@@ -150,9 +142,8 @@ describe('the Hann window', () => {
     expect(w[512]).toBeCloseTo(1, 12);
   });
 
-  // The whole reason it divides by N rather than N-1. Without this property a
-  // spectral flux reading would partly measure the window rather than the
-  // signal, and an onset detector would find transients in a steady tone.
+  // Why it divides by N rather than N-1: otherwise spectral flux would partly
+  // measure the window and find transients in a steady tone.
   it('sums to one under half-frame overlap, so overlapping frames do not beat', () => {
     const n = 64;
     const w = hannWindow(n);

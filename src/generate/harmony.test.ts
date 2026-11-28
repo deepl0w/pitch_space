@@ -13,37 +13,20 @@ import {
   bassNote, generateHarmony, isSixFour, planPhrases, sixFourKind,
 } from './harmony';
 
-/**
- * Harmony generation, asserted as constraints over a wide sweep of seeds.
- *
- * Nothing here pins an output. The generator's weights are a tuning problem
- * with no ground truth, so every assertion below is something that would be
- * wrong in any tuning: a phrase that does not cadence, a chord whose root is
- * on the wrong staff step, a six-four nobody can explain.
- */
+// Harmony generation, asserted as constraints over a wide sweep of seeds.
+// The weights are tuning with no ground truth, so nothing pins an output.
 
 const METERS = ['4/4', '3/4', '2/4', '2/2', '6/8', '9/8', '7/8', '5/4'].map(timeSignature);
 const BARS = [2, 3, 4, 5, 6, 8, 12, 16];
-/**
- * Style selections, not styles: the corpus query takes a set now, and an
- * empty one means the whole corpus. Singletons dominate because the
- * narrow case is the one that can starve the query, and a pair is here to
- * cover a union actually widening it.
- */
+// Style selections: an empty set means the whole corpus. Singletons
+// dominate because the narrow case can starve the query.
 const STYLES: Array<readonly StyleTag[]> = [
   [], [], ['pop'], ['rock'], ['folk'], ['jazz'], ['blues'], ['classical'], ['baroque'],
   ['flamenco'], ['jazz', 'blues'], ['classical', 'baroque'],
 ];
 
-/**
- * The chord vocabulary, drawn independently.
- *
- * Independently is the point. These were five thresholds on one `grade`,
- * so a sweep over grades could never produce sevenths without the
- * templates that came with the same number, and "does the seventh switch
- * do what it says" was not a question this suite could put. Four
- * booleans drawn separately ask it.
- */
+// The chord vocabulary, each switch drawn independently so a sweep can ask
+// whether one switch does what it says.
 function capabilities(r: Rng) {
   return {
     sevenths: rngInt(r, 0, 1) === 1,
@@ -60,11 +43,8 @@ const FORMS: Array<PhraseForm | undefined> = [undefined, undefined, 'period', 's
 
 interface Case { options: HarmonyOptions; harmony: Harmony; label: string }
 
-/**
- * The sweep. Options are drawn from the case index through its own `Rng` so
- * the matrix is as reproducible as the generation it feeds, and so adding a
- * dimension does not renumber the ones already there.
- */
+// Options drawn from the case index through its own `Rng`, so the matrix is
+// reproducible and adding a dimension does not renumber the others.
 function caseAt(index: number): Case {
   const r = makeRng(index);
   const options: HarmonyOptions = {
@@ -102,8 +82,8 @@ function phraseEvents(h: Harmony, phrase: number): HarmonyEvent[] {
 }
 
 describe('the sweep itself', () => {
-  // A sweep that generated nothing, or that never reached the interesting
-  // branches, would pass every test below without asserting anything.
+  // A sweep that never reached the interesting branches would pass every
+  // test below vacuously.
   it('reaches every key, meter, length, form and cadence it claims to', () => {
     expect(SWEEP.length).toBe(6000);
     expect(new Set(SWEEP.map((c) => keyName(c.options.key))).size).toBe(ALL_KEYS.length);
@@ -144,8 +124,8 @@ describe('spelling', () => {
     }
   });
 
-  // The best reading, not merely one of them: a generated chord that sounds
-  // more like something else is a chord the numeral has mislabelled.
+  // The best reading, not merely one: a chord that reads better as something
+  // else is mislabelled.
   it('spells chords identifyChord reads back as the quality asked for', () => {
     for (const { harmony, label } of SWEEP) {
       for (const e of harmony.events) {
@@ -215,9 +195,8 @@ describe('the phrase plan', () => {
         if (p.repeatOf === undefined) continue;
         const source = phraseEvents(harmony, p.repeatOf);
         const copy = phraseEvents(harmony, p.index);
-        // The chords may differ: the transformation passes see the two
-        // stretches as independent music and a real sentence varies its
-        // restatement. What is restated is the harmonic rhythm.
+        // The chords may differ, since a restatement varies; the harmonic rhythm is
+        // what is restated.
         expect(copy.length, label).toBe(source.length);
         expect(copy.map((e) => e.durationTicks), label)
           .toEqual(source.map((e) => e.durationTicks));
@@ -244,8 +223,7 @@ describe('cadences', () => {
             expect(last.appliedTo, where).toBeUndefined();
             break;
           case 'PAC':
-            // Perfect means root position on both sides; that is the whole
-            // difference between this and the imperfect cadence below.
+            // Perfect means root position on both sides, unlike the imperfect cadence.
             expect(last.degree, where).toBe(1);
             expect(last.inversion, where).toBe(0);
             expect(last.appliedTo, where).toBeUndefined();
@@ -306,19 +284,14 @@ describe('the retrogression', () => {
     }
   });
 
-  /**
-   * The same rule asked of the bass instead of the labels. The function field
-   * is the generator's own opinion and could be wrong; a root's staff step
-   * cannot be, so the two checks fail together only when the music is wrong
-   * and separately when a label is lying.
-   */
+  // The same rule asked of the bass. The function label could be wrong; a
+  // root's staff step cannot, so a split failure means a lying label.
   it('never moves a fifth degree to a fourth outside blues', () => {
     for (const { options, harmony, label } of SWEEP) {
       for (let i = 0; i + 1 < harmony.events.length; i++) {
         const a = harmony.events[i], b = harmony.events[i + 1];
         if (a.tags.includes('blues') && b.tags.includes('blues')) continue;
-        // An applied chord is a dominant of somewhere else; its root is not
-        // behaving as a degree of this key and is read as one by nothing.
+        // An applied chord's root is not acting as a degree of this key.
         if (a.numeral.appliedTo !== undefined || b.numeral.appliedTo !== undefined) continue;
         expect(rootDegree(options.key, a.numeral) === 5 && rootDegree(options.key, b.numeral) === 4,
           `${label}: ${numeralText(a.numeral)}→${numeralText(b.numeral)}`).toBe(false);
@@ -396,12 +369,8 @@ describe('applied dominants', () => {
 });
 
 describe('six-fours', () => {
-  /**
-   * A triad in second inversion is a dissonance and has only two excuses:
-   * the cadential six-four over the bass of the dominant it becomes, and the
-   * passing one whose bass walks in and out by step in one direction. Anything
-   * else is the commonest artefact a chord generator produces.
-   */
+  // A second-inversion triad needs an excuse: cadential (over the bass of the
+  // dominant it becomes) or passing (bass by step in one direction).
   it('writes none that is neither cadential nor passing', () => {
     let found = 0;
     for (const { options, harmony, label } of SWEEP) {
@@ -415,8 +384,7 @@ describe('six-fours', () => {
         expect(kind, `${label}: ${numeralText(e.numeral)} at tick ${e.startTick}`).not.toBeNull();
       });
     }
-    // Without this the sweep could stop producing six-fours entirely and the
-    // assertion above would go on passing while saying nothing.
+    // Guard: without this, a sweep with no six-fours would pass vacuously.
     expect(found).toBeGreaterThan(50);
   });
 
@@ -427,20 +395,18 @@ describe('six-fours', () => {
     const dominant = { degree: 5, chromaticAlter: 0, typeId: 'maj', inversion: 0, fn: 'dominant' } as const;
     expect(isSixFour(tonic64)).toBe(true);
     expect(isSixFour(dominant)).toBe(false);
-    // The bass of I64 is the root of the V it becomes; that is what makes it
-    // cadential rather than a passing chord that happens to be here.
+    // The bass of I64 is the root of the V it becomes; that makes it cadential.
     expect(bassNote(key, tonic64).letter).toBe(bassNote(key, dominant).letter);
     expect(sixFourKind(key, ts, 0, undefined, tonic64, dominant)).toBe('cadential');
     // Off the downbeat it is not a cadential six-four, whatever follows it.
     expect(sixFourKind(key, ts, ts.barTicks / 4, undefined, tonic64, dominant)).toBeNull();
-    // Nor is a second inversion that merely happens to precede the dominant:
-    // the bass has to be the one the dominant is about to take over.
+    // Preceding the dominant is not enough: the bass must be the dominant's.
     const supertonic64 = { ...tonic64, degree: 2, typeId: 'min', fn: 'predominant' } as const;
     expect(bassNote(key, supertonic64).letter).not.toBe(bassNote(key, dominant).letter);
     expect(sixFourKind(key, ts, 0, undefined, supertonic64, dominant)).toBeNull();
 
-    // A passing six-four's bass walks in and out the same way. The same three
-    // chords with the outer two swapped give a neighbour, which is not one.
+    // A passing six-four's bass walks in and out the same way; swapping the
+    // outer chords gives a neighbour, which is not one.
     const mediant = { degree: 3, chromaticAlter: 0, typeId: 'min', inversion: 0, fn: 'tonic' } as const;
     const tonic = { degree: 1, chromaticAlter: 0, typeId: 'maj', inversion: 0, fn: 'tonic' } as const;
     const dominant64 = { ...dominant, inversion: 2 } as const;
@@ -475,32 +441,11 @@ describe('determinism', () => {
   });
 });
 
-/**
- * ADR 0017: the two flags *exclude*, rather than merely decline to add.
- *
- * The sweep above draws `allowAppliedDominants` and `allowBorrowed` as `true`
- * or `undefined` and never as `false`, so every assertion in this file so far
- * has been made about a generator with both switches on or defaulted. The off
- * position is the one the record is about — it is what makes a difficulty that
- * promises no applied dominants deliver none, and what stops the attempt log
- * recording a `V/IV` the user was never told to expect.
- *
- * Four paths can put one of these chords in a progression: a quoted template
- * whose own data carries it, the transformation pass that adds it, the state
- * machine that fills a phrase when nothing is quoted, and the cadence writes
- * that overwrite whatever was there. Asserting over the finished events covers
- * all four, including the one 0017's correction was written about — a borrowed
- * chord spelled by quality rather than by alteration, which the first filter
- * let through.
- */
-/**
- * The vocabulary settings the flag sweep varies underneath the two flags
- * it is actually about.
- *
- * It varied `grade` here, for the same reason: something has to move
- * other than the flags, or the sweep only ever reaches one corner of the
- * generator and the flags are tested against a single backdrop.
- */
+// ADR 0017: `allowAppliedDominants` and `allowBorrowed` set to `false` must
+// exclude, not merely decline to add. Asserted over finished events, so all
+// four insertion paths are covered (quoted template, transformation pass,
+// state machine, cadence writes), including borrowing by quality.
+/** Vocabulary settings varied underneath the flags, so they are not tested against one backdrop. */
 const VOCABULARIES = [
   { sevenths: false, diminished: false, picardy: false, neapolitan: false },
   { sevenths: true, diminished: false, picardy: false, neapolitan: false },
@@ -509,11 +454,8 @@ const VOCABULARIES = [
   { sevenths: true, diminished: true, picardy: true, neapolitan: true },
 ];
 
-/**
- * One case twice over: the same draw, generated once with both flags off and
- * once with both on. Sharing the draw is what makes the pair comparable — a
- * difference between them is the flags and cannot be the options.
- */
+// The same draw generated with both flags off and both on, so any
+// difference is the flags, not the options.
 function flagCase(index: number, allow: boolean): Case {
   const r = makeRng(index);
   const options: HarmonyOptions = {
@@ -524,8 +466,8 @@ function flagCase(index: number, allow: boolean): Case {
     styles: pick(r, STYLES),
     cadences: pick(r, CADENCES),
     form: pick(r, FORMS),
-    // Both ends: 0 always quotes a template, 1 always improvises, so the
-    // corpus filter and the state machine are each reached on their own.
+    // 0 always quotes and 1 always improvises, so the corpus filter and state
+    // machine are each reached alone.
     improviseRate: pick(r, [0, 0, 0.35, 1, 1]),
     allowAppliedDominants: allow,
     allowBorrowed: allow,
@@ -542,18 +484,10 @@ const WITHOUT = Array.from({ length: 2000 }, (_, i) => flagCase(i, false));
 const WITH = Array.from({ length: 2000 }, (_, i) => flagCase(i, true));
 
 const isApplied = (e: HarmonyEvent) => e.numeral.appliedTo !== undefined;
-/**
- * The shipped predicate, not a second opinion about what borrowing is.
- *
- * What is under test is whether the generator honours the flag, not whether
- * `isBorrowedIn` draws the line in the right place — `templates.test.ts` owns
- * that. A reimplementation here could only agree with the generator or
- * disagree with the corpus.
- */
+// The shipped predicate: this tests whether the generator honours the flag;
+// `templates.test.ts` owns where `isBorrowedIn` draws the line.
 const isBorrowed = (c: Case) => (e: HarmonyEvent) => isBorrowedIn(
-  // Carried across field by field rather than cast. `bars` belongs to a
-  // template step and not to a generated chord; the predicate does not read
-  // it, and everything it does read arrives unchanged.
+  // Carried field by field rather than cast; the predicate does not read `bars`.
   {
     bars: 1,
     degree: e.numeral.degree,
@@ -566,9 +500,7 @@ const isBorrowed = (c: Case) => (e: HarmonyEvent) => isBorrowedIn(
 
 describe('a flag that is switched off', () => {
   it('is reached by a sweep that turns both off over the whole grade range', () => {
-    // Without this the two assertions below would pass on an empty sweep, and
-    // the one above them would pass on a sweep that generated nothing to
-    // exclude.
+    // Guard against an empty sweep.
     expect(WITHOUT).toHaveLength(2000);
     expect(new Set(WITHOUT.map(
       (c) => `${c.options.sevenths}${c.options.diminished}${c.options.neapolitan}`,
@@ -581,9 +513,8 @@ describe('a flag that is switched off', () => {
   });
 
   it('has something to exclude, on the same draws, when it is switched on', () => {
-    // The guard that stops the two tests below being vacuous. If the
-    // generator stopped producing applied or borrowed chords altogether,
-    // "none appear when the flag is off" would stay green and mean nothing.
+    // Guard: without applied or borrowed chords when allowed, the tests below
+    // are vacuous.
     expect(WITH.filter((c) => c.harmony.events.some(isApplied)).length).toBeGreaterThan(0);
     expect(WITH.filter((c) => c.harmony.events.some(isBorrowed(c))).length).toBeGreaterThan(0);
   });
@@ -595,20 +526,9 @@ describe('a flag that is switched off', () => {
     }
   });
 
-  /**
-   * The one thing the flag does not govern, asserted as the only one.
-   *
-   * `planCadence` writes a major tonic to close a minor-key authentic cadence
-   * — "the only borrowing that belongs to the cadence itself", in its own
-   * words — and does not consult `allowBorrowed`. That is deliberate and said
-   * twice: the progression exercise lists `I` in its minor palette for the
-   * same reason, that raising the third of a final tonic is how a minor key
-   * closes rather than a loan from elsewhere.
-   *
-   * Written as "every borrowed chord that appears is this one" rather than as
-   * an exclusion, so the carve-out cannot quietly widen. Anything else the
-   * flag fails to exclude still fails here.
-   */
+  // The one carve-out: `planCadence` writes a major tonic to close a minor-key
+  // authentic cadence regardless of `allowBorrowed`, by design. Written as
+  // "every borrowed chord is this one" so the carve-out cannot widen.
   const isPicardy = (c: Case, e: HarmonyEvent) =>
     c.options.key.mode === 'minor'
     && e.numeral.degree === 1 && e.numeral.typeId === 'maj'
@@ -616,29 +536,18 @@ describe('a flag that is switched off', () => {
     && (e.cadence === 'PAC' || e.cadence === 'IAC');
 
   it('writes no borrowed chord but the Picardy third the cadence owns', () => {
-    // 0017's correction: `rhythm-a` borrows by quality (`{ degree: 4,
-    // typeId: 'min' }`) with the degree unaltered, where `blues-jazz` borrows
-    // by alteration. A filter that only knew about the second shipped once.
+    // ADR 0017: `rhythm-a` borrows by quality with the degree unaltered, where
+    // `blues-jazz` borrows by alteration; both must be caught.
     for (const c of WITHOUT) {
       const leaked = c.harmony.events.filter((e) => isBorrowed(c)(e) && !isPicardy(c, e));
       expect(leaked.map((e) => numeralText(e.numeral)), c.label).toEqual([]);
     }
   });
 
-  /**
-   * The corpus filter, reached on purpose and one flag at a time.
-   *
-   * Two things hide this filter from a sweep. The random one above never
-   * selects either carrier — `rhythm-a` and `blues-jazz` need an eight- and
-   * a twelve-bar *phrase*, which a period or a sentence never produces
-   * because it splits its bars in two, so only a single-phrase form reaches
-   * them. And **every template carrying a borrowed chord also carries an
-   * applied dominant**, so turning both flags off lets the applied filter
-   * exclude all three and the borrowed filter never decides anything.
-   *
-   * Deleting the borrowed filter is invisible to any test that moves the two
-   * flags together. These move them apart.
-   */
+  // The corpus filter, reached on purpose and one flag at a time. The random
+  // sweep never selects these carriers (they need a single long phrase), and
+  // each also carries an applied dominant, so moving both flags together
+  // hides a deleted borrowed filter.
   const CARRIERS = [
     { id: 'rhythm-a', bars: 8, cadence: 'PAC' as const, borrowed: true },
     { id: 'rhythm-b', bars: 8, cadence: 'HC' as const, borrowed: false },
@@ -659,8 +568,7 @@ describe('a flag that is switched off', () => {
         diminished: true,
         form: 'single',
         styles: ['jazz'],
-        // Always quote: the state machine cannot select a template, so
-        // improvising would be testing the wrong half.
+        // Always quote: the state machine cannot select a template.
         improviseRate: 0,
         cadences: { final: carrier.cadence },
         allowAppliedDominants: flags.applied,
@@ -672,9 +580,7 @@ describe('a flag that is switched off', () => {
   }
 
   it('is quoting the templates whose data carries these chords, when both are on', () => {
-    // The coverage guard for the two tests below. Without it, a change that
-    // made these three unreachable for any other reason would read as the
-    // filters working.
+    // Coverage guard, so unreachable carriers do not read as filters working.
     for (const carrier of CARRIERS) {
       expect(
         quotedIds(carrier, { applied: true, borrowed: true }),
@@ -684,16 +590,14 @@ describe('a flag that is switched off', () => {
   });
 
   it('drops a template that borrows, with borrowing off and applied chords still on', () => {
-    // The borrowed filter on its own. With both flags off the applied filter
-    // excludes all three of these and this assertion would hold with the
-    // borrowed filter deleted.
+    // The borrowed filter on its own; with both flags off the applied filter
+    // would mask its deletion.
     for (const carrier of CARRIERS) {
       const quoted = quotedIds(carrier, { applied: true, borrowed: false });
       if (carrier.borrowed) {
         expect(quoted, `${carrier.id} was quoted with borrowing off`).not.toContain(carrier.id);
       } else {
-        // And does not over-exclude: `rhythm-b` carries an applied dominant
-        // and no loan, so the borrowed flag has no business touching it.
+        // No over-exclusion: `rhythm-b` has an applied dominant and no loan.
         expect(quoted, `${carrier.id} was excluded by a flag that does not apply to it`)
           .toContain(carrier.id);
       }
@@ -710,9 +614,8 @@ describe('a flag that is switched off', () => {
   });
 
   it('still closes a minor cadence on the major third, which is not the flag’s business', () => {
-    // The exception above is an exception to something that happens. If the
-    // Picardy third stopped being written the test above would pass by
-    // excusing nothing, and this file would have quietly lost the claim.
+    // Guard: if the Picardy third stopped being written, the exception above
+    // would excuse nothing.
     const picardy = WITHOUT.filter((c) => c.harmony.events.some((e) => isPicardy(c, e)));
     expect(picardy.length).toBeGreaterThan(0);
   });

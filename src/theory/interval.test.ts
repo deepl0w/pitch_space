@@ -16,8 +16,7 @@ describe('intervalBetween', () => {
   });
 
   it('tells an augmented fourth from a diminished fifth', () => {
-    // Six semitones either way; only the spelling decides which it is, and an
-    // exercise that calls them the same teaches the wrong thing.
+    // Six semitones either way; only the spelling decides which it is.
     expect(between('C4', 'F#4')).toBe('A4');
     expect(between('C4', 'Gb4')).toBe('d5');
     expect(midiOf(parsePitch('F#4'))).toBe(midiOf(parsePitch('Gb4')));
@@ -63,9 +62,8 @@ describe('intervalBetween', () => {
 });
 
 describe('measuring either way round, swept', () => {
-  // Every spelled pitch over two octaves, each pair both ways. The property is
-  // the point here rather than any one pair: a caller comparing a played note
-  // against the asked-for one hands them over in whichever order they arrive.
+  // Every spelled pitch over two octaves, each pair both ways: callers pass
+  // a played note and the asked-for one in whichever order they arrive.
   const pitches: Pitch[] = [];
   for (let octave = 3; octave <= 5; octave++) {
     for (let letter = 0; letter < 7; letter++) {
@@ -123,15 +121,12 @@ describe('the ear-training tables', () => {
 describe('intervals measured in either order', () => {
   const iv = (a: string, b: string) => intervalBetween(parsePitch(a), parsePitch(b));
 
-  // The reported defect: the old signature stated its precondition only in the
-  // names (low, high), and judging a played note against the asked-for one
-  // breaks it constantly.
   it('measures downwards without producing nonsense', () => {
     expect(intervalName(iv('D4', 'C4'))).toBe('M2');
     expect(intervalName(iv('C5', 'C4'))).toBe('P8');
     expect(intervalName(iv('G4', 'B3'))).toBe('m6');
-    // F down to B spans five letter names, so it is a diminished fifth; the
-    // augmented fourth is F *up* to B. Same six semitones, different interval.
+    // F down to B spans five letters, so it is a diminished fifth; F up to B
+    // is the augmented fourth.
     expect(intervalName(iv('F5', 'B4'))).toBe('d5');
     expect(intervalName(iv('F4', 'B4'))).toBe('A4');
   });

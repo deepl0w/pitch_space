@@ -6,29 +6,8 @@ import { CircleOfFifths } from './screens/CircleOfFifths';
 import { APP_RULES, customProperties } from '../testing/stylesheet';
 
 /**
- * The focus ring on the circle of fifths, against the fill it actually
- * lands on, in both themes.
- *
- * **Why this one is computable here when the general version is not.** A
- * focus indicator lands on whatever is painted behind it, which is
- * geometry and belongs to a browser. The wheel is the case where it is
- * not: `.wedge` carries the ring and `.wedge-self` carries the fill, and
- * they are two classes on *one element*, so the pairing can be read off
- * the rendered DOM rather than guessed from how things were named. That
- * distinction is the whole reason this file exists and the reason there
- * is no sweep over every control — for the rest, the suite genuinely
- * cannot know what is underneath.
- *
- * **What it cost to get here.** The ring was `--ink`, which is 1.84:1 on
- * the neat-accent wedge in dark and 2.38:1 in light, under the 3:1 floor
- * for a non-text indicator — on precisely the wedge a keyboard reaches
- * first. It is scoped to `--bg` there now. Two readers measured it by
- * different means, one through a canvas pixel read and one through this
- * arithmetic, and agreed to two decimals; what neither saw alone was that
- * a *compound* selector had already fixed it, because a reader matching
- * on single class names cannot see `.wedge.wedge-self:focus-visible`.
- * Hence the specificity resolution below, which is not decoration: it is
- * the exact blindness this test was written after.
+ * The focus ring on the circle of fifths against its fill, in both themes.
+ * Computable only because ring and fill classes share one element.
  */
 
 declare global {
@@ -110,13 +89,9 @@ const THEMES = {
 };
 
 /**
- * Specificity as the cascade counts it: ids, then classes and
- * pseudo-classes and attributes, then element names.
- *
- * Written out because this is the thing that was missed.
- * `.wedge.wedge-self:focus-visible` beats `.wedge:focus-visible` by one
- * class, and a reader taking the first or the last match rather than the
- * most specific gets the wrong answer with both rules present and valid.
+ * Specificity as the cascade counts it: ids, then classes, pseudo-classes
+ * and attributes, then element names. Needed because
+ * `.wedge.wedge-self:focus-visible` overrides `.wedge:focus-visible`.
  */
 function specificity(selector: string): [number, number, number] {
   const ids = selector.match(/#[\w-]+/g)?.length ?? 0;
@@ -135,12 +110,8 @@ function beats(a: [number, number, number], b: [number, number, number]): boolea
 }
 
 /**
- * The value that wins for a property on an element, among the rules whose
- * selectors it matches once `:focus-visible` is taken off.
- *
- * jsdom applies no stylesheet of its own, so `getComputedStyle` cannot
- * answer this; what it can do is `matches`, which is the part that has to
- * be right. The cascade is then specificity and source order.
+ * The value that wins for a property on an element. jsdom applies no
+ * stylesheet, so this uses `matches` plus specificity and source order.
  */
 function winning(element: Element, property: string, focus: boolean): string | null {
   let best: { value: string; spec: [number, number, number] } | null = null;
@@ -161,40 +132,21 @@ function winning(element: Element, property: string, focus: boolean): string | n
 
 /** A declared value resolved against a palette, as linear sRGB. */
 function resolve(value: string, theme: Map<string, string>): [number, number, number] {
-  /*
-    Recursive, and either side of a mix may be a literal or a reference.
-
-    It handled exactly `color-mix(in oklab, var(--a) N%, var(--b))` with
-    both operands naming hex tokens, which was the whole of what the
-    palette then contained. The palette is now **derived**: three colours
-    are chosen and the rest are mixes, several of which reference a token
-    that is itself a mix. Resolving one level of that returns a string
-    where a colour was expected, which is what `not a hex colour:
-    color-mix(...)` was saying.
-  */
+  // Recursive: tokens may be mixes of mixes.
   const text = value.trim();
   const single = /^var\((--[\w-]+)\)$/.exec(text);
   if (single) return resolve(token(single[1], theme), theme);
 
-  // Operands are a hex literal or a `var()`, neither of which contains a
-  // comma, so splitting on the one before the closing paren is safe. A
-  // mix written inline inside another would not be, and nothing does that.
+  // Operands never contain a comma, so this split is safe; nothing nests a
+  // mix inline.
   const mix = /^color-mix\(\s*in oklab\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*(.+?)\s*\)$/.exec(text);
   if (mix) {
     return mixOklab(resolve(mix[1], theme), resolve(mix[3], theme), Number(mix[2]));
   }
 
-  /*
-    A relative colour, in the one shape the palette uses: the panels, which
-    are their ground with its lightness lifted and its hue and chroma kept.
-
-    Only `calc(l + N) c h` is understood, deliberately. A general
-    implementation of relative colour syntax would be a second browser in
-    the test suite, and what this has to resolve is one line of the
-    stylesheet. Anything else throws rather than guessing — a resolver that
-    silently returned the base colour would make a panel's contrast read as
-    its ground's and pass everything.
-  */
+  // Only `oklch(from X calc(l + N) c h)`, the one relative shape the
+  // palette uses. Anything else throws, since silently returning the base
+  // colour would let a panel pass on its ground's contrast.
   const relative = /^oklch\(\s*from\s+(.+?)\s+calc\(\s*l\s*\+\s*([\d.]+)\s*\)\s+c\s+h\s*\)$/
     .exec(text);
   if (relative) {
@@ -216,14 +168,9 @@ function token(name: string, theme: Map<string, string>): string {
 /* -- the claim -------------------------------------------------------------- */
 
 /**
- * The one root this file mounts, kept so it can be unmounted.
- *
- * `afterAll` and not `afterEach`: the wedges are read once and every case
- * below holds on to them, so taking the tree down between tests would empty
- * the thing being asked about. What matters is that it does not outlive the
- * file — an unmounted root keeps React's scheduled work alive past the last
- * test, and vitest tears jsdom down underneath it, which has shown up here
- * as `window is not defined` once and not again in six runs.
+ * The one root this file mounts. Unmounted in `afterAll`, not `afterEach`,
+ * because every case reads the same wedges; leaving it mounted lets React
+ * outlive jsdom's teardown.
  */
 let wheel: Root | null = null;
 
@@ -244,22 +191,15 @@ describe('the focus ring on the circle of fifths', () => {
   const found = wedges();
 
   it('is asked of every wedge, in both themes', () => {
-    // The population. A selector rename, or a wheel that stopped
-    // rendering, would otherwise leave every case below asserting over an
-    // empty list and passing.
+    // Otherwise a selector rename would leave every case below passing over
+    // an empty list.
     expect(found.length, 'no wedges rendered').toBeGreaterThan(20);
     expect(THEMES.light.size, 'no light palette').toBeGreaterThan(4);
     expect(THEMES.dark.size, 'no dark palette').toBeGreaterThan(4);
   });
 
-  /**
-   * The arithmetic, pinned against figures measured in a browser.
-   *
-   * Without this the whole file could pass on a broken mix: a contrast
-   * function returning a large number for everything satisfies the claim
-   * below perfectly. These four are the ones two readers measured
-   * independently — a canvas pixel read and this code — and agreed on.
-   */
+  // Pins the arithmetic to figures measured in a browser, so a broken
+  // contrast function cannot pass everything below.
   it('computes what a browser measured', () => {
     const pairs: [keyof typeof THEMES, string, string, number][] = [
       ['light', '--ink', '--accent', 2.54],
@@ -269,52 +209,22 @@ describe('the focus ring on the circle of fifths', () => {
     ];
     for (const [theme, a, b, expected] of pairs) {
       const got = contrast(
-        // `resolve`, not `linearOf`: most tokens are mixes now, and a
-        // reader asking for `--ink` wants the colour it comes out as.
+        // `resolve`, not `linearOf`: most tokens are mixes.
         resolve(token(a, THEMES[theme]), THEMES[theme]),
         resolve(token(b, THEMES[theme]), THEMES[theme]),
       );
       expect(got, `${a} on ${b} in ${theme}`).toBeCloseTo(expected, 1);
     }
-    /*
-      And a compound resolves rather than throwing: a mix of the accent with
-      a panel that is itself `oklch(from …)` of the ground.
-
-      **This was briefly widened to ±0.5 for a reason that was wrong, and
-      the reason is worth more than the figure.** A browser appeared to read
-      7.89 against this file's 7.84, and the gap was put down to error
-      compounding through a nested expression. A second, independent
-      implementation of the same arithmetic then agreed with this file to
-      three decimals, which left the reading as the odd one out rather than
-      the maths — and so it was: the measurement went through a canvas, and
-      eight bits per channel is coarse enough down here that the same mix
-      read back as two different byte triples on two runs. Read as
-      `color(from … srgb-linear r g b)` instead, which is not quantised at
-      all, the browser says 7.767 and the gap is 0.01.
-
-      So the pin is tight again. A tolerance wide enough to absorb a
-      disagreement also absorbs the next real one, and this case earns its
-      keep precisely by two implementations agreeing closely.
-    */
+    // A compound mix also resolves. Kept tight: a wide tolerance would hide
+    // the next real disagreement.
     const relative = resolve('color-mix(in oklab, var(--accent) 55%, var(--surface))', THEMES.dark);
     expect(contrast(resolve(token('--ink', THEMES.dark), THEMES.dark), relative))
       .toBeCloseTo(7.77, 1);
   });
 
-  /**
-   * Text on a filled control is the page's own ground, and what that costs.
-   *
-   * Asked for in those terms, and the decision is the assertion: a later
-   * hand-edit that quietly mixes it back towards white to buy contrast
-   * would be reversing a choice rather than fixing a bug, so it should
-   * have to change a test that says so.
-   *
-   * The cost is the dark theme, where the ground against this red is
-   * 3.12:1 — under the 4.5 of WCAG 1.4.3 and pinned above as the
-   * `--bg`/`--accent` pair, which is now the same measurement. Recorded
-   * here rather than asserted as a floor, because a floor would be a
-   * claim this palette does not make.
-   */
+  // Text on an accent fill is the page's own ground, by decision. The dark
+  // theme pays for it with a ratio under WCAG 1.4.3 (pinned above as the
+  // `--bg`/`--accent` pair).
   it('takes the ground as the colour on an accent fill, in both themes', () => {
     for (const [name, theme] of Object.entries(THEMES)) {
       expect(
@@ -324,29 +234,10 @@ describe('the focus ring on the circle of fifths', () => {
     }
   });
 
-  /**
-   * And the shortfall is asserted as a shortfall, in both directions.
-   *
-   * The figure is already pinned above, so it cannot quietly get worse.
-   * What was only prose is that it is *under* a floor — and a cost
-   * recorded in a comment is the thing that has gone stale three times in
-   * this file alone. **Four, now**: this paragraph quoted 3.05 and the
-   * palette moved to 3.12 under it, which is why it no longer quotes the
-   * number at all. The ratio has one home, in the pins above, and
-   * everything else refers to it.
-   *
-   * **Both sides, which is what stops a recorded cost becoming somewhere
-   * regressions hide.** A list that says "these may fail" swallows the next
-   * failure silently. This says the dark pair is below the text floor and
-   * the light pair is above it, so the day somebody buys the dark theme its
-   * contrast back, *this case fails* and the entry has to be removed on
-   * purpose. An exemption that stops being needed should be as loud as one
-   * that is violated — the same shape as excusing a method the fake does
-   * not answer, and failing when the fake grows it.
-   */
+  // Asserted both ways, so if the dark theme ever clears the floor this
+  // fails and must be removed on purpose.
   it('records which theme pays for that, and that the other does not', () => {
-    // WCAG 1.4.3 for ordinary text. Named here rather than inline because
-    // the claim is about a published floor rather than a number picked.
+    // WCAG 1.4.3 for ordinary text.
     const TEXT_FLOOR = 4.5;
     const onAccent = (theme: typeof THEMES.light) => contrast(
       resolve(token('--on-accent', theme), theme),
@@ -378,37 +269,13 @@ describe('the focus ring on the circle of fifths', () => {
     expect([...new Set(failures)]).toEqual([]);
   });
 
-  /**
-   * A focused wedge differs from an unfocused one in something a reader
-   * can see besides the line getting thicker.
-   *
-   * **This guard passed a defect, which is why it exists.** `.wedge`
-   * already strokes `var(--bg)` at rest — that is what draws the
-   * separators between wedges — so scoping the ring on the selected
-   * wedge to `--bg` set the stroke to the colour it already was. Width
-   * changed, colour did not; it measured 8.16:1 against the fill and was
-   * invisible. The case above is sound and had nothing to say, because
-   * the comparison it makes is indicator against *fill* and the thing
-   * that went wrong was indicator against *the stroke already there*.
-   *
-   * So this is a second claim rather than a widening of the first, and
-   * it is deliberately crude: at least one property of the focused state
-   * must differ from the rest state in something other than a width. It
-   * does not judge whether the difference reads as focus — a dash, a
-   * colour or both all satisfy it — because that is a looking question
-   * and this is a structural one.
-   *
-   * What it still cannot see, said plainly: a halo, an underlying
-   * element drawn behind, anything whose effect depends on what is
-   * painted around it. Those stay with whoever is looking.
-   */
+  // A focused wedge must differ in more than width: `.wedge` already strokes
+  // `--bg` at rest, so a ring in that colour is invisible yet clears the check
+  // above.
   it('shows focus as something other than a thicker line', () => {
-    // Width alone is the failure this is about: a ring that differs from
-    // the rest state only in how heavy it is reads as nothing at all when
-    // the wedges already carry a stroke.
+    // The wedges already carry a stroke, so a heavier one reads as nothing.
     const isWidth = (property: string) => /width$/.test(property);
-    // A removal rather than a difference: `outline: none` takes the
-    // browser's own ring away and adds nothing in its place.
+    // `outline: none` removes the browser's ring and adds nothing.
     const isAbsence = (value: string) => /^(none|0)$/.test(value.trim());
 
     const invisible: string[] = [];
@@ -436,34 +303,8 @@ describe('the focus ring on the circle of fifths', () => {
     expect([...new Set(invisible)]).toEqual([]);
   });
 
-  /**
-   * The browser's own ring is suppressed in the state a mouse click leaves.
-   *
-   * **The other half of the rule above, and the one that was unheld.** The
-   * case before it asks whether a focused wedge is drawn differently, and it
-   * does hold that: deleting `.wedge:focus-visible`, or just its stroke,
-   * fails it. What nothing asked was whether the *default* outline had been
-   * taken away — the whole suite passed with `.wedge:focus { outline: none }`
-   * removed.
-   *
-   * That rule is the fix for a reported defect rather than a tidying. A
-   * wedge is an SVG path with `tabIndex`, an outline on a path is drawn
-   * round its bounding box, and for a thirty degree segment that box is
-   * mostly not the wedge — so Chrome's two-tone `auto` ring put a white
-   * square across the middle of the wheel. **`:focus-visible` did not cover
-   * it, because a mouse click focuses the wedge without matching that
-   * pseudo-class**, which is exactly why the shaped stroke already written
-   * for it never appeared on a click.
-   *
-   * So this asks for a suppression that applies in the state a click
-   * reaches: `:focus` without `:focus-visible`. Scoping it back to
-   * `:focus-visible` fails here while leaving the case above green, which is
-   * the pair of mutants that separates the two claims.
-   *
-   * What it cannot see is whether the square is actually gone — that is a
-   * looking question, and the rendering is the browser's own. It holds the
-   * declaration that was shown to remove it, not the removal.
-   */
+  // Suppress the browser ring under plain `:focus`: on an SVG path it draws
+  // a bounding-box square, and a click focuses without `:focus-visible`.
   it('suppresses the browser ring in the state a mouse click reaches', () => {
     const clickFocused = (selector: string) =>
       selector.includes(':focus') && !selector.includes(':focus-visible');
@@ -481,12 +322,8 @@ describe('the focus ring on the circle of fifths', () => {
     expect([...new Set(unsuppressed)]).toEqual([]);
   });
 
-  /**
-   * And the resolution above is actually doing the work it was written
-   * for. If every wedge took its ring from the same rule, the specificity
-   * code would be dead and the compound override — the thing that was
-   * invisible to the reader this file replaces — would go unexercised.
-   */
+  // Proves the specificity resolution is exercised: if every wedge took its
+  // ring from one rule, the compound override would go untested.
   it('resolves a compound override, not merely the first rule that matched', () => {
     const rings = new Set(found.map((wedge) => winning(wedge, 'stroke', true)));
     expect([...rings].filter((r) => r !== null).length,
@@ -495,38 +332,10 @@ describe('the focus ring on the circle of fifths', () => {
   });
 });
 
-/**
- * Two colours that mean different things have to look different from each
- * other, which no contrast assertion can see.
- *
- * Contrast only ever compares a colour with what is *behind* it. `--accent`
- * and `--wrong` are never behind one another — they are a filled button and
- * a verdict, on the same screen, both legible against the same ground — so
- * every contrast case in this file passed while the two converged to within
- * about 0.013 in oklab, which is nearer than the palette's own definition of
- * "the same surface". The user role saw it; nothing here could.
- *
- * **The threshold is the palette's, not mine.** `--bg` and `--surface` are
- * deliberately nearly the same: a panel on its ground, meant to read as one
- * surface with an edge rather than as two colours. That distance is what the
- * palette means by *too close to tell apart*, so it is the floor a pair that
- * must be told apart has to clear. Nothing is invented and nothing is tuned —
- * if the panel treatment changes, the floor moves with it, which is right,
- * because the floor is a statement about this palette's own scale.
- *
- * **Checked against the instance rather than hoped at.** At `f3414f2` the
- * light palette had `--accent: #b13837` and `--wrong: #a63634`, which is
- * **0.024** apart, against a floor of **0.040** — so this would have caught
- * the pair the user role reported, with room to spare. Worth knowing because
- * a floor chosen for a good reason can still sit on the wrong side of the
- * defect it was chosen for, and that is only answerable by measuring the
- * defect.
- *
- * The three tokens are named rather than derived, and the reason is the thing
- * that cannot be derived: these are the colours a reader reads *as a meaning*
- * — this is the thing, this was right, this was wrong. `--line`, `--muted`
- * and the rest are structure, and structure is allowed to be close.
- */
+// Colours that mean different things (`--accent`, `--right`, `--wrong`) must
+// look different, which contrast cannot see since they are never behind one
+// another. The floor is the palette's own: the distance between `--bg` and
+// `--surface`, which it treats as one surface.
 describe('colours that mean different things', () => {
   /** Perceptual distance, in the space the palette is mixed in. */
   function apart(a: [number, number, number], b: [number, number, number]): number {
@@ -560,8 +369,7 @@ describe('colours that mean different things', () => {
         }
       }
 
-      // The population, since a list that emptied would satisfy this by
-      // comparing nothing.
+      // Otherwise an emptied list would pass by comparing nothing.
       expect(compared, 'no pair of meanings compared').toBe(3);
       expect(tooClose).toEqual([]);
     },

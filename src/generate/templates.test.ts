@@ -10,13 +10,8 @@ import {
   findTemplate, isBorrowedIn, startsOn, templateNumerals, templateWeight,
 } from './templates';
 
-/**
- * The corpus conformance suite.
- *
- * Every template is realised in every key of every mode it claims, and the
- * harmonic rules are asked of the result. A wrong template is wrong in the
- * data rather than in one unlucky seed, so finding it here finds it once.
- */
+// The corpus conformance suite: every template realised in every key of every
+// mode it claims, with the harmonic rules asked of the result.
 
 const keysOf = (mode: Mode) => (mode === 'major' ? MAJOR_KEYS : MINOR_KEYS);
 
@@ -39,8 +34,7 @@ const REALISATIONS = everyRealisation();
 
 describe('the corpus as data', () => {
   it('covers both modes and all thirty keys', () => {
-    // Above every sweep below: a sweep over an empty collection passes and
-    // says nothing, and this is the only assertion that would notice.
+    // A sweep over an empty collection passes, and this is the only assertion that would notice.
     expect(REALISATIONS.length).toBe(
       TEMPLATES.reduce((sum, t) => sum + t.modes.length * 15, 0),
     );
@@ -53,20 +47,13 @@ describe('the corpus as data', () => {
     for (const t of TEMPLATES) {
       expect(t.steps.reduce((sum, s) => sum + s.bars, 0), t.id).toBe(t.bars);
       expect(t.steps.length, t.id).toBeGreaterThanOrEqual(2);
-      // Every template carries at least one style tag, which matters more
-      // than it used to: the tags are now the only way into the corpus,
-      // where a `minGrade` used to be, so an untagged entry would be
-      // unreachable rather than merely undescribed.
+      // Tags are the only way into the corpus, so an untagged entry would be unreachable.
       expect(t.tags.length, t.id).toBeGreaterThan(0);
     }
   });
 
-  /**
-   * The name is the progression's identity, and the one place a template can
-   * claim a chord it does not contain. Only the names written as a numeral
-   * list are checkable, and they are read in the template's primary mode —
-   * "I–IV" is a major reading of an entry that also serves the minor.
-   */
+  // Only names written as a numeral list are checkable, read in the
+  // template's primary mode.
   it('names the chords it actually contains, wherever the name is a numeral list', () => {
     const checked = TEMPLATES.filter((t) => t.name.includes('–'));
     expect(checked.length).toBeGreaterThan(20);
@@ -109,13 +96,8 @@ describe('every template realised in every key', () => {
     }
   });
 
-  /**
-   * The cross-check ADR 0004 calls load-bearing: `RomanNumeral` and `Chord`
-   * both describe a chord, and a change to `CHORD_TYPES` can silently change
-   * what a numeral realises to. The best reading has to be the one asked for,
-   * not merely somewhere in the list — a shape that reads as something simpler
-   * first is a shape the generator has mislabelled.
-   */
+  // ADR 0004's cross-check: a change to `CHORD_TYPES` can silently change what
+  // a numeral realises to. The best reading must be the one asked for.
   it('spells chords identifyChord reads back as the quality asked for', () => {
     for (const { t, mode, key } of REALISATIONS) {
       for (const { numeral: n } of templateNumerals(t, mode)) {
@@ -157,11 +139,8 @@ describe('the harmonic rules, over the whole corpus', () => {
     }
   });
 
-  /**
-   * The same rule asked of the bass rather than of the labels. The function
-   * field is the generator's own opinion; the staff step is not, so a label
-   * that lies about what a chord is shows up as these two disagreeing.
-   */
+  // The same rule asked of the bass: the function field is the generator's
+  // opinion, the staff step is not.
   it('writes no fifth degree moving to a fourth outside blues', () => {
     for (const { t, mode, key } of REALISATIONS) {
       if (t.tags.includes('blues')) continue;
@@ -280,19 +259,14 @@ describe('choosing a template', () => {
   });
 
   it('offers only the styles asked for, and never starts on a predominant after a dominant', () => {
-    // What replaced "withholds a template until its grade". A style
-    // selection is a claim about what you want to practise and the query
-    // has to honour it exactly; a grade was a claim about you.
-    // A perfect authentic close at four bars, because `cadence: null`
-    // admits only templates that declare no cadence and the jazz ones all
-    // declare theirs — the trap this file already warns about further down.
+    // A style selection must be honoured exactly. PAC at four bars, because
+    // `cadence: null` admits only templates that declare no cadence.
     const ask = { bars: 4, mode: 'major' as const, cadence: 'PAC' as const };
     const jazz = candidateTemplates({ ...ask, styles: ['jazz'] });
     expect(jazz.length).toBeGreaterThan(0);
     for (const t of jazz) expect(t.tags, t.id).toContain('jazz');
 
-    // An empty selection is every style rather than none, which is the
-    // reading that leaves the generator something to quote.
+    // An empty selection is every style, not none.
     const all = candidateTemplates({ ...ask, styles: [] });
     expect(all.length).toBeGreaterThan(jazz.length);
 
@@ -338,26 +312,12 @@ describe('choosing a template', () => {
   });
 });
 
-/**
- * The two exclusion filters, each tested without the other.
- *
- * ADR 0017 makes `allowApplied` and `allowBorrowed` exclude templates that
- * *contain* those chords rather than only gating the passes that add them.
- * Both are asserted here rather than through an exercise, because the three
- * templates that carry either carry *both* — so a caller that turns off one
- * and leaves the other on is the only configuration that can tell them
- * apart, and no exercise currently is one. Tested through the exercise, the
- * applied filter could be deleted with nothing going red; it was.
- */
+// ADR 0017's two exclusion filters, each tested without the other. The
+// templates carrying either carry both, so no exercise configuration tells
+// them apart.
 describe('excluding what a template contains', () => {
-  /**
-   * The query that would select this template, built from the template.
-   *
-   * Hand-picking one query and hoping it reaches the entry under test is
-   * how the first version of this returned an empty candidate list and
-   * asserted against it — `cadence: null` admits only templates that
-   * declare no cadence, which none of these do.
-   */
+  // Built from the template, since `cadence: null` admits only templates that
+  // declare no cadence, which none of these do.
   function queryFor(t: Template, mode: Mode) {
     return { bars: t.bars, mode, cadence: t.endsWith };
   }
@@ -382,12 +342,8 @@ describe('excluding what a template contains', () => {
     }
   });
 
-  /**
-   * `rhythm-a` is the one that matters. It borrows by *quality* — `IV`
-   * then `{ degree: 4, typeId: 'min' }`, the rhythm-changes move — with the
-   * degree unaltered, so the first version of this filter read
-   * `chromaticAlter` and let it straight through.
-   */
+  // `rhythm-a` borrows by quality with the degree unaltered, so a filter
+  // reading only `chromaticAlter` would let it through.
   it('drops a template written with a borrowed chord, however it is spelled', () => {
     const byQuality = findTemplate('rhythm-a');
     expect(offered(byQuality, 'major', { allowBorrowed: false })).toBe(false);
@@ -398,8 +354,7 @@ describe('excluding what a template contains', () => {
   });
 
   it('keeps a template that borrows nothing', () => {
-    // Otherwise "drops it" above would pass for a filter that dropped
-    // everything.
+    // Otherwise the cases above would pass for a filter that dropped everything.
     const plain = TEMPLATES.find((t) => t.modes.includes('major')
       && !appliedCarriers.includes(t.id))!;
     expect(offered(plain, 'major', { allowApplied: false, allowBorrowed: false })).toBe(true);
@@ -415,19 +370,8 @@ describe('excluding what a template contains', () => {
   });
 });
 
-/**
- * What counts as borrowing, asserted directly.
- *
- * Through `candidateTemplates` only the degree-5 path is live: every
- * degree-7 step in the corpus leaves its quality unspecified, so the
- * leading-tone half of the exception was unreachable and — in the first
- * version — silently in the wrong place, sitting after the alteration
- * check that would already have returned true.
- *
- * The claim is about music rather than about the corpus, so it is tested
- * as one. The corpus can then grow a template that writes `viio` in minor
- * without this becoming wrong on the way.
- */
+// What counts as borrowing, asserted directly: through `candidateTemplates`
+// the degree-7 half of the harmonic-minor exception is unreachable.
 describe('what borrowing means', () => {
   const step = (degree: number, over: Record<string, unknown> = {}) =>
     ({ bars: 1, degree, ...over } as unknown as TemplateStep);
@@ -457,19 +401,9 @@ describe('what borrowing means', () => {
   });
 
   it('is not what an applied chord is, which the other flag governs', () => {
-    /*
-      V/IV was the only case here, and it could not fail. Its root is degree
-      5, already major in the mode, so the quality comparison at the bottom
-      of the predicate returns false on its own and the applied exemption
-      above it never decides anything — delete that line and this test stayed
-      green.
-
-      The exemption earns its place on an applied dominant whose root sits on
-      a degree the mode makes minor or diminished, which is four of the five:
-      V/V on 2, V/vi on 3, V/ii on 6, V/iii on 7. Those read as loans without
-      it, and `allowBorrowed` would then exclude templates that borrow
-      nothing.
-    */
+    // V/IV alone cannot fail, since degree 5 is already major. The exemption
+    // matters for applied dominants on degrees the mode makes minor or
+    // diminished, which would otherwise read as loans.
     expect(isBorrowedIn(step(5, { typeId: 'dom7', appliedTo: 4 }), 'major')).toBe(false);
     for (const [degree, target] of [[2, 5], [3, 6], [6, 2], [7, 3]] as const) {
       expect(
@@ -478,8 +412,7 @@ describe('what borrowing means', () => {
       ).toBe(false);
     }
 
-    // And over the corpus rather than over examples chosen here, so a
-    // template that writes an applied chord some new way is covered too.
+    // And over the corpus, so an applied chord written some new way is covered.
     for (const t of TEMPLATES) {
       for (const s of t.steps) {
         if (s.appliedTo === undefined) continue;
@@ -491,14 +424,8 @@ describe('what borrowing means', () => {
     }
   });
 
-  /**
-   * The exception, and the half of it the corpus cannot currently reach.
-   *
-   * A raised 5 or 7 in a minor key is harmonic minor — a form of the key
-   * — and not a loan from the parallel major. Both spellings: the major
-   * dominant written as a quality, and the leading-tone triad written
-   * with an alteration.
-   */
+  // A raised 5 or 7 in minor is harmonic minor, not a loan from the parallel
+  // major, in both spellings.
   it('does not count harmonic minor as a loan', () => {
     expect(isBorrowedIn(step(5, { typeId: 'maj' }), 'minor')).toBe(false);
     expect(isBorrowedIn(step(5, { typeId: 'dom7' }), 'minor')).toBe(false);

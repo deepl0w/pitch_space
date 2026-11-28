@@ -9,12 +9,8 @@ import { readFileSync } from 'node:fs';
 import { INTERVAL_DEFAULTS, generateInterval, gradeInterval, intervalItems } from '../exercises/interval-id/intervals';
 
 /**
- * A right answer advances an item by what it rules out.
- *
- * The user's ruling, 15 November: advance less when guessing was easy. Right
- * out of two is weaker evidence than right out of twelve, and right out of
- * one is none at all — ADR 0037's pool of one, where pressing the only
- * button built a streak to the top of the ladder on no information.
+ * A right answer advances an item by what it rules out (ADR 0051): right
+ * out of one button is no evidence at all (ADR 0037's pool of one).
  */
 
 const ITEM = 'interval:m3:up' as ItemId;
@@ -62,8 +58,7 @@ describe('how far a right answer moves an item', () => {
   });
 
   it('rests an item at the rung its whole streak has earned, not a partial one', () => {
-    // One and a half steps of evidence earn the first rung's rest, not the
-    // second's: a rung is granted when the evidence for it is complete.
+    // A rung is granted only when the evidence for it is complete.
     const at = (streak: number) => dueAt({ seen: 3, correct: 3, lastSeenAt: 0, streak });
     expect(at(1.5)).toBe(INTERVALS_MS[1]);
     expect(at(2)).toBe(INTERVALS_MS[2]);
@@ -78,11 +73,8 @@ describe('how far a right answer moves an item', () => {
 
 describe('the chance an answer records', () => {
   it('is one over the buttons, not over the items the settings make askable', () => {
-    /*
-      Architect's warning made a case: both directions on gives twice as
-      many items as buttons, because the answer names a size and not a
-      direction. The floor is the buttons.
-    */
+    // Both directions give twice as many items as buttons, since the answer
+    // names a size, not a direction. The floor is the buttons.
     const settings = { ...INTERVAL_DEFAULTS, directions: ['up', 'down'] as const };
     const ex = generateInterval({ seed: 4, settings: { ...settings, directions: [...settings.directions] } });
     const outcome = gradeInterval(ex, { semitones: ex.choices[0] }).outcomes[0];
@@ -119,29 +111,10 @@ describe('the chance an answer records', () => {
     }
   });
 
-  /**
-   * The numerator, which the case above does not reach.
-   *
-   * `chance` is asserted there as a number in (0, 1]; three exercises
-   * compute it from something other than a plain button count and were
-   * unheld — the scale's twin answers (a falling melodic minor is the
-   * natural minor's notes, so two buttons are right), the chord's product
-   * of type and bass, and the progression's per-slot palette. Each is a
-   * different arithmetic, and a wrong one is invisible from the range.
-   *
-   * The property that covers all three without restating any of them: the
-   * chance an outcome records, times the responses the learner was offered
-   * for it, is the number of those responses the grader actually accepts.
-   * A guess is a uniform pick among the buttons, so that identity is what
-   * "how likely was luck" means, whatever the exercise does to arrive at it.
-   *
-   * Each exercise is configured to reach its own interesting branch, which
-   * is not the default in two cases — the scale needs a falling listening
-   * question for the twin to exist at all, and the chord needs the bass
-   * asked. Both were found by mutation: with the defaults, dropping the
-   * twin term and dropping the inversion factor were each undetectable
-   * here, because the branch never ran.
-   */
+  // The numerator: chance times the responses offered equals the responses
+  // the grader accepts, which covers the scale's twin answers, the chord's
+  // type-and-bass product and the progression's palette. Scale and chord
+  // are configured off their defaults so those branches actually run.
   it('records a chance whose numerator is the answers the grader accepts', () => {
     type Ex = Record<string, unknown>;
     /** Every response on offer, grouped by the outcome it decides. */
@@ -188,8 +161,7 @@ describe('the chance an answer records', () => {
 
     for (const type of picked) {
       const { settings, groups } = offers[type.id];
-      // Several seeds: which scale or chord comes up decides whether a twin
-      // or an inversion is in play at all, and one seed can miss it.
+      // Several seeds, since one may not bring a twin or an inversion into play.
       for (let seed = 0; seed < 12; seed++) {
         const ex = type.generate({
           seed, settings: { ...type.settings.defaults, ...settings },
@@ -211,23 +183,9 @@ describe('the chance an answer records', () => {
   });
 });
 
-/**
- * ADR 0051's consequences table, kept true by the code it describes.
- *
- * Four figures — what a right answer is worth from a pool, and how many
- * such answers reach the top rung — and every one of them depends on the
- * ladder being eight rungs long. Adding a rung is an ordinary retune of
- * `INTERVALS_MS` that would silently falsify all four, in a record that is
- * append-only and so cannot simply be edited back into truth.
- *
- * This is the project's own remedy rather than a new one: bind the claim
- * to a fact a command can verify, in the place the claim is made. A reader
- * who changes the ladder gets a red test naming the record, and adds a
- * dated correction to it, which is what append-only asks for.
- *
- * The table is read out of the file rather than copied here, so the two
- * cannot drift into agreeing with each other while both are wrong.
- */
+// Binds ADR 0051's consequences table, read from the record itself, to the
+// schedule. The figures assume an eight-rung ladder, and the record is
+// append-only, so a retune must fail here and earn a dated correction.
 describe('what ADR 0051 tells a reader the discount is worth', () => {
   const RECORD = 'docs/adr/0051-a-right-answer-advances-an-item-by-what-it-ruled-out.md';
 
@@ -247,8 +205,7 @@ describe('what ADR 0051 tells a reader the discount is worth', () => {
   };
 
   it('names a pool this test knows how to work out', () => {
-    // The population, so a row added to the record cannot go unchecked by
-    // simply not matching anything here.
+    // So a row added to the record cannot go unchecked.
     expect(rows().map((r) => r.pool).sort()).toEqual(Object.keys(POOLS).sort());
   });
 
@@ -261,8 +218,7 @@ describe('what ADR 0051 tells a reader the discount is worth', () => {
 
       let streak = 0;
       let n = 0;
-      // Bounded well past the ladder, so a pool that never arrives says so
-      // rather than hanging.
+      // Bounded, so a pool that never arrives says so rather than hanging.
       while (n < 500 && dueAt({ seen: n, correct: n, lastSeenAt: 0, streak }) !== MAX_INTERVAL_MS) {
         streak += step;
         n++;
@@ -273,11 +229,7 @@ describe('what ADR 0051 tells a reader the discount is worth', () => {
   });
 
   it('has a top rung the table was written against', () => {
-    /*
-      The figures above are all distances to the last rung, so they move
-      together if the ladder grows. Named here so a red run points at the
-      cause rather than at four separate arithmetic failures.
-    */
+    // Every figure is a distance to the last rung, so name the likely cause.
     expect(INTERVALS_MS.length, `${RECORD}'s table was written for an eight-rung ladder`).toBe(8);
   });
 });

@@ -16,14 +16,7 @@ import {
   type ScaleExercise, type ScaleResponse, type ScaleSettings,
 } from './scale-id/scales';
 
-/**
- * Hearing a wrong answer against the right one, for chords and scales.
- *
- * Asked for in the interval exercise's terms: its marked chips play the
- * answer and the one chosen from the same starting note, and chord and
- * scale identification had nothing of the kind. A learner told "that was
- * melodic minor" has the name and not the sound.
- */
+/** Hearing a wrong answer against the right one, for chords and scales. */
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -93,8 +86,8 @@ function mountScale(exercise: ScaleExercise, settings: ScaleSettings = SCALE_DEF
 
 describe('the voices a chord answer is replayed with', () => {
   it('replays the asked chord exactly as the question sounded it, in every voicing', () => {
-    // If the right answer's replay differed from the question, the
-    // comparison would be against something the learner never heard.
+    // The right answer's replay must match the question, or the comparison is
+    // against something the learner never heard.
     for (const settings of [
       CHORD_DEFAULTS,
       { ...CHORD_DEFAULTS, openVoicing: true, sounding: 'arpeggio' as const, inversions: true },
@@ -203,12 +196,8 @@ describe('a marked chip, once the question is answered', () => {
 });
 
 describe('a falling melodic minor', () => {
-  /*
-    Classical, by the user's choice: melodic minor raises its sixth and
-    seventh on the way up and comes down as the natural minor. So by ear,
-    descending, the two are one answer, and refusing either would be
-    marking a learner wrong for something the sound does not contain.
-  */
+  // Classical melodic minor descends as the natural minor, so by ear,
+  // descending, the two are one answer and both must be accepted.
   const down = { ...SCALE_DEFAULTS, direction: 'down' as const };
   const asked = (typeId: string, settings: ScaleSettings = down): ScaleExercise => {
     for (let seed = 1; seed < 500; seed += 1) {

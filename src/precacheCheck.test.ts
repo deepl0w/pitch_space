@@ -4,27 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-/**
- * `./test.sh --offline`, asked whether it actually fails.
- *
- * **Written because it did not.** With `dist/sw.js` missing the script printed
- * a yellow warning and did not count a failure, so `--offline` exited 0 on a
- * build that had stopped emitting a service worker — the check reporting
- * success for the one state it exists to catch. The message was stale as well,
- * still saying the PWA plugin was unwired long after it was wired, and the
- * stale message is what got noticed: it is visible on every run, while the
- * exit status is visible only to whoever is reading `$?`.
- *
- * So this asks the script the question a caller asks it, which is its exit
- * status, and nothing about what it prints. Shelling out rather than reading
- * the source: the defect was the absence of one `FAILURES=$((FAILURES + 1))`,
- * and no static rule over the text distinguishes a branch that forgot to count
- * from a branch deliberately left as a warning — the slow-test listing beside
- * it is exactly that, and is correct.
- *
- * Run against a copied tree rather than this checkout, so the answer does not
- * depend on whether anybody has built recently.
- */
+// Asserts on `./test.sh --offline`'s exit status, not its output, by running
+// it: no static check can tell a forgotten failure count from a deliberate
+// warning. Runs in a copied tree so the result does not depend on a recent build.
 
 let dir: string;
 
@@ -40,14 +22,8 @@ beforeEach(() => {
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 /**
- * One precached url per thing `check-precache.mjs` requires, keyed by the
- * description the checker prints.
- *
- * Keyed rather than listed so the two can be compared: the checker names four
- * requirements and, before this, exactly one of them was held — removing *the
- * app shell* from its `REQUIRED` left every case here green, and a build that
- * stopped emitting `index.html` would then have passed `--offline`. A check
- * that runs in CI wants its own requirements pinned, not just one of them.
+ * One precached url per requirement in `check-precache.mjs`, keyed by the
+ * description the checker prints so the two lists can be compared.
  */
 const SATISFIES: Record<string, string> = {
   'the app shell': 'index.html',
@@ -80,12 +56,8 @@ describe('./test.sh --offline', () => {
   });
 
   it('knows every requirement the checker makes', () => {
-    /*
-      The population. Two hand-written lists — the checker's `REQUIRED` and
-      the fixtures above — drift apart silently, and the drift shows up as a
-      requirement nothing exercises rather than as a failure. Read from the
-      script itself so adding one fails here until a fixture names it.
-    */
+    // Read from the script so a new requirement fails here until a fixture
+    // names it, rather than going silently unexercised.
     const script = readFileSync('tools/check-precache.mjs', 'utf8');
     const block = /const REQUIRED = \[([\s\S]*?)\n\];/.exec(script);
     expect(block, 'could not find REQUIRED in check-precache.mjs').not.toBeNull();
@@ -97,21 +69,12 @@ describe('./test.sh --offline', () => {
   });
 
   it.each(Object.keys(SATISFIES))('fails when %s is not precached', (requirement) => {
-    // Each requirement in turn, because the checker reports them one by one
-    // and a list where only one entry is exercised is a list three quarters
-    // unheld.
     serviceWorker(COMPLETE.filter((url) => url !== SATISFIES[requirement]));
     expect(offlineCheck(), `a service worker missing ${requirement} passed`).not.toBe(0);
   });
 
   it('passes when everything the app needs offline is precached', () => {
-    /*
-      The case that makes the two above mean anything. Without it they are
-      satisfied by a script that fails unconditionally, which is precisely
-      what a wrongly-placed `exit 1` would produce — and an always-failing
-      check is as useless as the always-passing one this replaced, while
-      looking much more diligent.
-    */
+    // Without this, the cases above would pass against a script that always fails.
     serviceWorker(COMPLETE);
     expect(offlineCheck(), 'a complete service worker was reported as a failure').toBe(0);
   });

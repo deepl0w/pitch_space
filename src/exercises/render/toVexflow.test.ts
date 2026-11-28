@@ -12,13 +12,8 @@ import {
 } from '../../theory/roman';
 import { type Pitch, parsePitch, pitchName } from '../../theory/pitch';
 
-/**
- * These assert the property the engine's spelling tests could only approximate.
- * "Every accidental is within a double" is a proxy for "the staff draws"; the
- * proxy held while a Cb diminished seventh refused to render, because the
- * limit it stands for lives in VexFlow's key parser rather than in the theory.
- * Here the engraver is actually asked.
- */
+// The engraver is actually asked here: "every accidental within a double" is
+// only a proxy for "the staff draws", since the real limit is VexFlow's key parser.
 
 function host(): HTMLDivElement {
   const div = document.createElement('div');
@@ -58,8 +53,7 @@ describe('drawing a score', () => {
     expect(svg.querySelectorAll('path').length).toBeGreaterThan(10);
   });
 
-  // The defect that started this: the chord is legal, reachable from the
-  // shipped key list, and VexFlow refuses the spelling outright.
+  // Legal and reachable from the key list, yet VexFlow refused the spelling.
   it('draws the Cb diminished seventh that once refused to render', () => {
     const svg = draw({
       clef: 'treble',
@@ -82,18 +76,8 @@ describe('drawing a score', () => {
     expect(svg.querySelectorAll('path').length).toBeGreaterThan(5);
   });
 
-  /**
-   * The sweep the proxy tests were standing in for, done by coverage rather
-   * than by brute force.
-   *
-   * What VexFlow's key parser can reject is a *spelling* — a letter with too
-   * many accidentals — and it rejects one wherever it appears. So the property
-   * is that every distinct spelling the catalogs can produce engraves, and the
-   * set of those is small: seven letters across a handful of alterations.
-   * Rendering each of the 720 chords separately asked the same question
-   * hundreds of times over, took minutes under jsdom, and would have stopped
-   * being run.
-   */
+  // VexFlow rejects a spelling wherever it appears, so engraving every
+  // distinct spelling covers every chord far more cheaply than rendering each.
   const everySpelling = (): Pitch[] => {
     const seen = new Map<string, Pitch>();
     for (const key of ALL_KEYS) {
@@ -108,13 +92,8 @@ describe('drawing a score', () => {
     return [...seen.values()];
   };
 
-  /**
-   * A harmony exercise reaches the staff through a numeral, not through a
-   * chord rooted on the tonic, and an applied chord is built against its
-   * target rather than against the home key — so it can spell a note the
-   * catalogs never produce. VII/II in A# minor has a C### in it, which is one
-   * spelling further out than anything the chord list alone reaches.
-   */
+  // An applied chord is built against its target, not the home key, so it
+  // can spell notes the catalogs never produce.
   const romanSpellings = (key: Key): Pitch[] => {
     const out: Pitch[] = [];
     for (let degree = 1; degree <= 7; degree++) {
@@ -170,22 +149,8 @@ describe('drawing a score', () => {
     expect(failures).toEqual([]);
   });
 
-  /**
-   * The only test that asks what happens when a key signature and a page of
-   * accidentals meet: VexFlow decides per note whether the signature already
-   * covers it, and that decision is made thirty different ways.
-   *
-   * One case per key rather than one case for all thirty. It was a single
-   * test with a 30_000 budget, and at seven seconds alone and twenty-three
-   * in a loaded run that was a 1.3x margin — tighter than the 1.9x that made
-   * the progression sweep pass here and fail on CI. Raising the budget again
-   * would have been the second time of treating the symptom, and a test that
-   * takes a third of a minute hides creep inside itself: `./test.sh`'s slow
-   * listing exists to show creep, and cannot show it below the granularity
-   * of a test. Split, each case runs in a fraction of a second, every key is
-   * still drawn, and a failure now names the key in the test rather than in
-   * an accumulated list.
-   */
+  // VexFlow decides per note whether the signature covers it, so every key is
+  // drawn. One case per key keeps each fast and names the failing key.
   describe('engraving a whole key signature with a chord of every type', () => {
     for (const key of ALL_KEYS) {
       it(`does not throw in ${keyName(key)}`, () => {
@@ -199,20 +164,9 @@ describe('drawing a score', () => {
   });
 });
 
-/**
- * Every mark on the page takes the ink it was given.
- *
- * The bug this pins reached the screen and looked nearly right: recolouring
- * VexFlow's output with CSS caught the glyphs and missed the staff lines and
- * stems, which are stroked paths carrying no `stroke` attribute of their own.
- * Thirteen of thirty-three marks stayed black. Counting marks by eye is what
- * found it; resolving the paint the way a browser does is what keeps it found.
- *
- * Attributes alone are not enough to ask this. A notehead sets no fill and
- * inherits one from the group above it, so reading its own attributes says
- * "black (the SVG default)" when it is painted correctly, and says nothing at
- * all when it is not.
- */
+// Every mark takes the ink it was given. Staff lines and stems are stroked
+// paths with no `stroke` of their own, and noteheads inherit fill, so paint
+// is resolved through ancestors as a browser would.
 describe('the ink every mark is drawn in', () => {
   const INK = 'rgb(7, 11, 13)';
 
@@ -248,8 +202,7 @@ describe('the ink every mark is drawn in', () => {
     key: findKey('Eb_major'),
     timeSignature: timeSignature('4/4'),
     notes: [
-      // C4 sits below the treble staff and A5 above it, so both ledger lines
-      // are drawn. Middle C is the commonest ledger-line note there is.
+      // C4 and A5 sit outside the treble staff, so ledger lines are drawn.
       { pitches: [parsePitch('C4')], value: noteValue('8') },
       { pitches: [parsePitch('A5')], value: noteValue('8') },
       { pitches: [], value: noteValue('q') },
@@ -258,8 +211,7 @@ describe('the ink every mark is drawn in', () => {
   };
 
   it('draws the marks this is meant to be checking', () => {
-    // A vacuous pass is the failure mode here: a sweep over an empty staff
-    // finds nothing off the ink because there is nothing on the page.
+    // A sweep over an empty staff would find nothing off the ink.
     const svg = drawInk(everything, INK);
     expect(svg.querySelectorAll('path, rect, text').length).toBeGreaterThan(20);
     const ledger = [...svg.querySelectorAll('.vf-stavenote path')]
@@ -294,21 +246,9 @@ describe('the ink every mark is drawn in', () => {
   });
 });
 
-/**
- * What `drawScore` reports about where it put things.
- *
- * The claim worth pinning is a *relation*, not a pixel. A golden x is a
- * snapshot of whatever VexFlow's formatter did this week and breaks on an
- * upgrade that moved every note by a point, which teaches nobody anything;
- * the ordering survives that and is what anything drawn over the stave
- * actually depends on.
- *
- * Returned rather than measured off the SVG, for the reason the type's own
- * comment gives: querying the DOM for noteheads means trusting document
- * order to match the spec, and a rest, a tuplet bracket or a beam adds
- * elements that are not notes. So these assert the contract the caller is
- * given, which is the thing a cursor is interpolating along.
- */
+// Where `drawScore` says it put things. Relations rather than pixels, so a
+// VexFlow upgrade that shifts every note does not fail this; and the returned
+// layout rather than the SVG, since rests and beams add non-note elements.
 describe('where the engraver says it put the notes', () => {
   const layoutOf = (spec: ScoreSpec) => drawScore(host(), spec, { width: 760 });
 
@@ -322,8 +262,7 @@ describe('where the engraver says it put the notes', () => {
   });
 
   it('reports one placement per note, in the order they were handed in', () => {
-    // Index rather than position in the array, so a caller can match without
-    // counting — and so this fails loudly if the two ever disagree.
+    // An explicit index, so this fails loudly if index and position disagree.
     for (const count of [1, 4, 8]) {
       const layout = layoutOf(run(count));
       expect(layout.notes, `${count} notes`).toHaveLength(count);
@@ -332,8 +271,7 @@ describe('where the engraver says it put the notes', () => {
   });
 
   it('lays them out strictly left to right', () => {
-    // Strictly, not merely non-decreasing: two notes sharing an x would make
-    // a cursor between them ambiguous and a click on one of them a coin toss.
+    // Two notes sharing an x would make a cursor between them ambiguous.
     const xs = layoutOf(run(8)).notes.map((n) => n.x);
     for (let i = 1; i < xs.length; i += 1) {
       expect(xs[i], `note ${i} at ${xs[i]} is not right of note ${i - 1} at ${xs[i - 1]}`)
@@ -342,8 +280,7 @@ describe('where the engraver says it put the notes', () => {
   });
 
   it('puts every note on the stave it drew', () => {
-    // The first note starts after the clef, the key and the meter, which is
-    // what `notesStartX` is for; nothing may sit past the right edge.
+    // Notes start after the clef, key and meter, at `notesStartX`.
     const layout = layoutOf({ ...run(6), key: findKey('Eb_major'), timeSignature: timeSignature('4/4') });
     for (const note of layout.notes) {
       expect(note.x, `note ${note.index} starts left of the notes`)
@@ -354,8 +291,7 @@ describe('where the engraver says it put the notes', () => {
   });
 
   it('describes a stave with height and width whatever is on it', () => {
-    // `top` and `bottom` are the outer lines, so a cursor spanning them needs
-    // them the right way round — and an empty score still has a stave.
+    // An empty score still has a stave, with `top` above `bottom`.
     for (const spec of [run(4), { clef: 'treble' as const, notes: [] }]) {
       const { stave } = layoutOf(spec);
       expect(stave.bottom).toBeGreaterThan(stave.top);
@@ -369,8 +305,7 @@ describe('where the engraver says it put the notes', () => {
   });
 
   it('still reports one per note when rests and beams add marks of their own', () => {
-    // The off-by-one the type's comment is about: eighth notes beam and rests
-    // draw, so the SVG holds more shapes than there are notes.
+    // Beamed eighths and rests put more shapes in the SVG than there are notes.
     const spec: ScoreSpec = {
       clef: 'treble',
       notes: [
@@ -386,23 +321,9 @@ describe('where the engraver says it put the notes', () => {
   });
 });
 
-/**
- * Every clef the app offers, drawn — two of which never had been.
- *
- * This file drew in treble and bass. The settings panel offers four, and
- * `REST_KEY` carries a hand-written rest position for each, so `alto: 'c/4'`
- * and `tenor: 'a/3'` were two values nothing had engraved.
- *
- * **Alto and tenor are the pair where that matters.** They are the same
- * SMuFL glyph — the C clef, E05C — distinguished only by where it sits on
- * the staff, so a renderer that confused them would draw something that
- * looks like a clef, on a staff that looks right, and be wrong about every
- * pitch under it. A test that identified a clef by its codepoint could not
- * tell them apart at all; this compares what was drawn instead.
- *
- * The list comes from the exercises rather than from here, so a fifth clef
- * offered tomorrow is drawn tomorrow.
- */
+// Every clef the app offers, drawn. Alto and tenor are the same glyph placed
+// differently, so drawings are compared rather than codepoints. The list
+// comes from the exercises, so a new clef is drawn automatically.
 describe('every clef a user can choose', () => {
   /** The clefs the settings panel actually offers, across every exercise. */
   function offered(): string[] {
@@ -426,37 +347,19 @@ describe('every clef a user can choose', () => {
       : [{ pitches: [parsePitch('C4')], value: QUARTER }],
   }).outerHTML;
 
-  /**
-   * An empty stave, with VexFlow's own element ids taken out.
-   *
-   * Two things had to be fixed before a comparison of drawings meant
-   * anything, and the second is why the first was not enough.
-   *
-   * The stave is empty because otherwise the clef is not the only
-   * variable: C4 sits at a different height in each clef, so two drawings
-   * carrying a note differ for the note's sake whatever the clef does, and
-   * a tenor drawn as an alto survives the comparison.
-   *
-   * And **VexFlow numbers its groups `vf-autoNNNN` from a counter that
-   * never resets**, so two renders of the *same* clef are never byte
-   * identical either. Every `not.toBe` between two of these is otherwise
-   * true for any pair of anything, which is what the first version of this
-   * was: it passed with tenor drawn as alto, and it passed because it could
-   * not fail.
-   */
+  // An empty stave, so the clef is the only variable, with VexFlow's
+  // never-resetting `vf-autoNNNN` ids stripped so identical clefs compare equal.
   const stripIds = (svg: string) => svg.replace(/vf-auto\d+/g, 'vf-auto');
   const emptyStave = (clef: Clef) =>
     stripIds(draw({ clef, key: findKey('C_major'), notes: [] }).outerHTML);
 
   it('is more than the two this file used to draw', () => {
-    // The guard on the sweep below: a clef list that shrank to treble and
-    // bass would make it pass by covering what was already covered.
+    // A list shrunk to treble and bass would let the sweep below pass vacuously.
     expect(offered()).toEqual(['alto', 'bass', 'tenor', 'treble']);
   });
 
   it('engraves a note and a rest without refusing', () => {
-    // `REST_KEY` is per clef and two of its four entries had never been
-    // read. A missing one is `undefined` reaching VexFlow's key parser.
+    // A missing `REST_KEY` entry would reach VexFlow's key parser as `undefined`.
     for (const clef of offered() as Clef[]) {
       for (const withRest of [false, true]) {
         expect(() => svgFor(clef, withRest), `${clef}, rest: ${withRest}`).not.toThrow();
@@ -465,9 +368,8 @@ describe('every clef a user can choose', () => {
   });
 
   it('draws the two C clefs differently, which is the whole of what tells them apart', () => {
-    // The control first, and it is the whole of why the rest means
-    // anything: the same clef drawn twice has to come back the same, or a
-    // difference is evidence of nothing.
+    // The control: the same clef drawn twice must compare equal, or a
+    // difference below proves nothing.
     expect(emptyStave('alto'), 'two drawings of one clef differ, so nothing below holds')
       .toBe(emptyStave('alto'));
 
@@ -478,14 +380,8 @@ describe('every clef a user can choose', () => {
   });
 });
 
-/**
- * Barlines, where the caller says how long a bar is.
- *
- * A chord progression drew as an unbroken row of whole notes, so four
- * bars of harmony read as four chords floating on a stave — and a bar
- * holding two chords looked exactly like two bars holding one each. The
- * user asked for the lines.
- */
+// Barlines, where the caller says how long a bar is; otherwise a bar holding
+// two chords looks like two bars holding one each.
 describe('dividing a stave into bars', () => {
   const chordAt = (value: 'w' | 'h') => ({
     pitches: [parsePitch('C4'), parsePitch('E4'), parsePitch('G4')],
@@ -502,17 +398,8 @@ describe('dividing a stave into bars', () => {
     }).length;
   };
 
-  /**
-   * Barlines *between* bars, measured against the same stave drawn
-   * without them.
-   *
-   * A stave draws its own two ends as vertical rules whatever it
-   * contains, so counting verticals gives two before any bar is
-   * divided. Subtracting the undivided drawing of the same notes
-   * removes them without this having to know how many a stave has —
-   * which it would then be asserting about VexFlow rather than about
-   * the division.
-   */
+  // A stave draws its own ends as verticals, so the undivided drawing is
+  // subtracted rather than assuming how many VexFlow adds.
   const barlinesIn = (spec: ScoreSpec): number => {
     const undivided = { ...spec };
     delete undivided.barTicks;
@@ -520,12 +407,10 @@ describe('dividing a stave into bars', () => {
   };
 
   it('draws none when the caller has not said where bars fall', () => {
-    // The control. Without it, "three barlines" is equally true of a
-    // renderer that draws them whatever it is told.
+    // The control: a renderer drawing barlines regardless would pass the others.
     const plain: ScoreSpec = { notes: [chordAt('w'), chordAt('w')], clef: 'treble' };
     expect(barlinesIn(plain)).toBe(0);
-    // And the measurement is not simply blind: the stave's own ends are
-    // there to be counted, so a zero above means "none added".
+    // The stave's own ends are counted, so the zero above means "none added".
     expect(verticals(plain), 'no verticals at all, so nothing is being measured')
       .toBeGreaterThan(0);
   });
@@ -540,11 +425,7 @@ describe('dividing a stave into bars', () => {
   });
 
   it('keeps two half-bar chords inside one bar', () => {
-    /*
-      The case the user's progression actually hit, and the one a
-      per-chord rule would get wrong: five chords, four bars, because
-      two of them share. A barline after every chord would draw four.
-    */
+    // Five chords in four bars, because two share one; a barline per chord would draw four.
     expect(barlinesIn({
       notes: [chordAt('w'), chordAt('w'), chordAt('h'), chordAt('h'), chordAt('w')],
       clef: 'treble',

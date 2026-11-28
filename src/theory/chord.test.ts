@@ -21,46 +21,12 @@ describe('chord types', () => {
   });
 
   /**
-   * The interval no voicing may contain, and the reason four of these chords
-   * are a note shorter than their names suggest.
-   *
-   * A minor ninth between two chord tones is the one vertical interval
-   * common practice treats as unusable — not a colour but a beat, and the
-   * reason a dominant eleventh is voiced without its third rather than with
-   * both. Above the root it is admitted, because that is a ♭9 chord: the
-   * tension is the point and the root is below everything else holding it.
-   *
-   * Written as the clash rather than as which index each type omits. The
-   * omissions are four different decisions — the eleventh drops the third,
-   * the sharp eleventh and the thirteenth and the flat thirteenth each drop
-   * the fifth — and a test naming them would be a snapshot of the catalogue
-   * that blocked a legitimate revoicing. This forbids the thing that is
-   * actually wrong, so a sixth tone added to any of them for consistency
-   * fails here and a defensible addition does not.
-   *
-   * Found sideways: the user role counted five noteheads on a Dominant 11th,
-   * did not report it as a defect, and guessed the missing tone was the
-   * fifth. The catalogue is right and the guess was wrong, and nothing in
-   * the suite or in the file would have said so either way.
+   * A minor ninth between chord tones is unusable except above the root,
+   * where it is a ♭9 chord. This is why several extended chords omit a tone.
+   * Asserted as the clash, not as which tone each type omits, so a legitimate
+   * revoicing is not blocked. dom7s11's dropped fifth is convention, not this
+   * rule, and is deliberately left unasserted.
    */
-  /*
-    One omission this does not reach, recorded because it was looked for
-    and the result is otherwise lost.
-
-    dom7s11 drops the fifth, and the reason usually given is that ♯11
-    clashes with it. That is sound as voicing practice and is not a
-    constraint anything here can state: ♯11 over a perfect fifth is eleven
-    semitones, a major seventh, so the rule below does not reach it. The
-    obvious generalisation — no two tones adjacent as pitch classes unless
-    one is the root — was tried and is false of this catalogue: dom7s9 has
-    a ♯9 and a major third, pitch classes 3 and 4, and is correct.
-
-    So three of the four omissions follow from the rule below and the
-    fourth is convention. Leaving it unasserted is the decision, not an
-    oversight: a case naming dom7s11's dropped fifth would pin the array
-    rather than the reason, which is the snapshot this file is written to
-    avoid.
-  */
   it('never sounds a minor ninth except above the root', () => {
     const clashes: string[] = [];
     let aboveTheRoot = 0;
@@ -78,31 +44,16 @@ describe('chord types', () => {
     }
 
     expect(clashes).toEqual([]);
-    /*
-      And the exception is a real one rather than a clause nothing reaches.
-      A catalogue with no ♭9 chord in it would satisfy the rule above by
-      never meeting it, and the detector would be unexercised — so the ♭9
-      chords are what prove the arithmetic can see thirteen semitones at all.
-    */
+    // The exception must be exercised, or the detector is untested on 13 semitones.
     expect(aboveTheRoot, 'no chord puts a flat ninth over its root, so the '
       + 'exception is untested and so is the interval it excepts')
       .toBeGreaterThan(0);
   });
 
   /**
-   * Every tone is the degree its staff step names, bent no further than a
-   * reader can write.
-   *
-   * `spellChord` is already asked to land on the step and the semitone the
-   * type gives it; nothing asked whether that pair was a note anyone could
-   * notate. A third written on the step of a fourth passes every other case
-   * here — distinct pitch classes, distinct steps, correct spelling of what
-   * it was told — and comes out as a chord whose notehead and sound
-   * disagree. That is the shape of mistake a tidying edit makes: add the
-   * eleventh's "missing" third to the semitones and leave the steps alone.
-   *
-   * Two accidentals is the bound rather than one, because the diminished
-   * seventh needs a double flat and is correct.
+   * Every tone is the degree its staff step names, within two accidentals
+   * (the diminished seventh needs a double flat). Otherwise a notehead and
+   * its sound could disagree while every other case passes.
    */
   it('writes each tone on the step its degree belongs to', () => {
     // Semitones above the tonic of the major scale's degrees, by staff step.
@@ -154,10 +105,8 @@ describe('spellChord', () => {
 });
 
 describe('voiceChord inversions', () => {
-  // Regression: the inversion was applied by lifting the bottom `n` tones one
-  // octave. For a chord whose top tone already sits above the octave — every
-  // ninth, eleventh and thirteenth — that leaves the root in the bass, so the
-  // chord the exercise sounded was not the chord it claimed.
+  // Lifting the bottom `n` tones an octave leaves the root in the bass for
+  // any chord wider than an octave.
   it('puts the requested chord tone in the bass', () => {
     for (const type of CHORD_TYPES) {
       for (const root of ROOTS) {
@@ -241,10 +190,7 @@ describe('identifyChord', () => {
     expect(new Set(readings.map((r) => r.rootPc))).toEqual(new Set([0, 3, 6, 9]));
   });
 
-  // The old version of this asked for the first reading of a major triad in
-  // first inversion, which has exactly one reading — so it could not fail, and
-  // reversing the comparator left it green. Only a four-note set has readings
-  // in two families, so only a four-note set exercises the ordering at all.
+  // Only a four-note set has readings in two families, so only it exercises the ordering.
   it('offers the simpler family first when a set has two readings', () => {
     // C E G A is C6 and Am7 at once. CHORD_TYPES ranks seventh above sixth, so
     // the seventh is the primary answer and the sixth is still offered.

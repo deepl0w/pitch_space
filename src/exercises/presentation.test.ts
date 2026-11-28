@@ -9,25 +9,10 @@ import type { AnyExerciseDefinition, Presentation } from './types';
 import { widestSettings } from '../testing/settingsSpace';
 import { noMicrophone } from './testing/audioIn';
 
-/**
- * The by-eye / by-ear axis, asked of every exercise rather than of one.
- *
- * It arrived in a merge with nothing asserting it anywhere, which is the
- * shape of thing that works on the screen it was written for and quietly
- * does nothing on the next one.
- */
+/** The by-eye / by-ear axis, asked of every exercise. */
 
-/*
-  Derived from the labels rather than written out, because a second copy of
-  this list is a copy that goes stale: adding "Playing" left a hardcoded
-  pair here failing for the right reason and the wrong one — the exercises
-  were correct and the test's own idea of what exists was not. Every
-  presentation the UI knows how to name is a real one.
-
-  Not `STORED_PRESENTATIONS` in `state/schema.ts`, which is a different list
-  on purpose: that one is a compatibility commitment and may outlive a mode
-  the UI has dropped.
-*/
+// Derived from the labels so it cannot go stale. Not `STORED_PRESENTATIONS`,
+// which is a compatibility list and may outlive a mode the UI dropped.
 const PRESENTATIONS = Object.keys(PRESENTATION_LABELS) as Presentation[];
 
 function withPresentation(d: AnyExerciseDefinition, presentation: Presentation) {
@@ -55,20 +40,8 @@ describe('how an exercise is asked', () => {
     }
   });
 
-  /**
-   * The other direction, which is the one that had gone wrong.
-   *
-   * The check above skips an exercise with no presentation field, so
-   * `interval-id` declared both presentations, implemented both — the prompt
-   * suppresses playback when reading, and `intervalQuestionScore` engraves
-   * the two notes — and offered neither. The home card and the exercise's own
-   * subtitle both advertised reading intervals off the staff and there was no
-   * way to get there; the clef picker beside it changed nothing, because
-   * nothing was ever drawn.
-   *
-   * A capability declared and not reachable is worse than one not built: the
-   * app says it can do something it cannot be made to do.
-   */
+  // The other direction: the check above skips exercises with no
+  // presentation field, so a declared but unoffered mode would pass it.
   it('offers every presentation it declares', () => {
     for (const d of EXERCISE_TYPES) {
       if (d.presentations.length < 2) continue;
@@ -92,12 +65,8 @@ describe('how an exercise is asked', () => {
     }
   });
 
-  /**
-   * The exercise carries how it was asked, rather than the screen reading the
-   * setting back at render time — otherwise changing the setting mid-question
-   * changes the question, and an attempt stops being comparable with one
-   * asked the other way.
-   */
+  // The exercise carries its presentation, so changing the setting
+  // mid-question does not change the question.
   it('records on the exercise the presentation it was generated with', () => {
     for (const d of EXERCISE_TYPES) {
       for (const presentation of d.presentations) {
@@ -137,35 +106,15 @@ describe('how an exercise is asked', () => {
     }
   });
 
-  // A guard against this whole file passing vacuously: if no exercise
-  // declared both, every assertion above would hold without testing anything.
+  // Otherwise every assertion above could hold without testing anything.
   it('covers an exercise that can be asked both ways', () => {
     expect(EXERCISE_TYPES.some((d) => d.presentations.length === 2)).toBe(true);
   });
 });
 
-/**
- * A declared presentation has to produce a question, not just an option.
- *
- * The check above asks whether the settings panel offers each presentation
- * the exercise declares. That is the shallow half, and it passed while key
- * identification's heard mode showed nothing at all: no staff, because
- * `questionScore` returns null for a heard question by design, and no
- * sound, because its prompt had been written as a reading exercise and
- * never took `audio`. The option was pickable and the screen behind it was
- * empty.
- *
- * So this asks the deeper question. **Whatever the presentation, something
- * has to reach the user.** Read means a score to look at; heard means audio
- * actually played. Nothing about an exercise's own internals is asserted —
- * only that choosing a mode the app offers gives you something to answer.
- *
- * Rendering the prompt is the only way to ask it, because "does this
- * sound" is not in `ExerciseDefinition` and should not be: an exercise
- * sounds by calling `audio.play`, which is behaviour rather than a
- * declaration, and a flag saying "I make noise" would be one more thing
- * that can disagree with the code.
- */
+// A declared presentation must reach the user: read gives a score, heard
+// plays audio. Asked by rendering the prompt, since sounding is behaviour
+// (`audio.play`), not a declaration on the definition.
 describe('every declared presentation gives the user something', () => {
   const SEEDS = [1, 7919, 104_729];
 
@@ -186,17 +135,15 @@ describe('every declared presentation gives the user something', () => {
           };
 
           const root = createRoot(document.createElement('div'));
-          // `createElement` rather than JSX so this stays a .ts file, which
-          // the rest of it is.
+          // `createElement` rather than JSX so this stays a .ts file.
           act(() => root.render(createElement(definition.Prompt, {
             exercise,
             settings,
             result: null,
             onRespond: () => {},
             audio,
-            // This asks what each prompt *sounds* on mount. A microphone
-            // reporting a silent room would be an answer, which is the one
-            // thing that would change what is being measured here.
+            // A microphone reporting silence would be an answer, changing what is
+            // measured.
             audioIn: noMicrophone,
             capture: 'press' as const,
           })));
@@ -208,26 +155,13 @@ describe('every declared presentation gives the user something', () => {
             `${definition.id} asked by ${presentation} (seed ${seed}) shows no score and plays nothing`,
           ).toBe(true);
 
-          // And the right one for the mode: a heard question that only
-          // draws a staff is a reading question wearing the wrong label.
+          // A heard question that only draws a staff is mislabelled.
           if (presentation === 'listen') {
             expect(sounded, `${definition.id} by ear is silent`).toBe(true);
 
-            // And audible, not merely scheduled. A voice outside the
-            // instrument's range, or with no duration, is a `play` call
-            // that satisfies "it sounded" and produces nothing a person
-            // can hear — which is the same defect one layer down, and the
-            // user role could not settle it from a microphone in a real
-            // room. MIDI 21 to 108 is a piano.
-            //
-            // The length floor is 40ms, not a quarter of a second. A
-            // quarter second was right while every exercise played
-            // pitches — you cannot hear what a note *is* in less — and
-            // it is wrong for one that plays time: a metronome click is
-            // meant to be a click, and at 160bpm a sixteenth is 93ms, so
-            // a 250ms attack would run over the next two. The quarter
-            // second is kept below for the exercises it is about, told
-            // apart by whether they sound more than one pitch.
+            // Audible, not merely scheduled: within a piano's range (MIDI 21–108) and
+            // at least 40ms long. Pitch exercises get a stricter floor below; a
+            // percussive click must stay short.
             for (const voice of played.flat()) {
               expect(
                 voice.midi >= 21 && voice.midi <= 108,
@@ -240,21 +174,9 @@ describe('every declared presentation gives the user something', () => {
               expect(Number.isFinite(voice.start) && voice.start >= 0).toBe(true);
             }
 
-            /*
-              And the quarter second, for the exercises it is actually
-              about: the ones asking what a pitch *is*, which cannot be
-              heard in less.
-
-              Named rather than detected. The obvious detection — "it
-              only ever sounds one pitch" — is wrong for the rhythm
-              exercise, which sounds two: the figure and a count-in
-              click an octave above it, so the count-in is not mistaken
-              for the rhythm. A rule that tried to infer the intent from
-              the output would have to understand that, and would be
-              guessing. The list below is a fact about the test, like
-              `registry.test.ts`'s table of wrong answers, and the case
-              after it fails if an entry stops naming a real exercise.
-            */
+            // A pitch cannot be identified in under a quarter second. Exempt exercises
+            // are named, not detected: rhythm sounds two pitches (figure and count-in),
+            // so inferring intent from the output would be guessing.
             if (!PERCUSSIVE.has(definition.id)) {
               for (const voice of played.flat()) {
                 expect(
@@ -271,39 +193,14 @@ describe('every declared presentation gives the user something', () => {
 });
 
 /**
- * A control that cannot affect the next question is not offered.
- *
- * Worse than a missing control, because it invites the user to set
- * something and then ignores them. Key identification asked by ear left
- * its clefs and its read-source enabled and inert — the question is a
- * cadence, no staff is drawn (ADR 0020), and neither field chooses
- * anything. Found by the user role configuring an exercise rather than
- * reading one.
- *
- * **The general form of this is not written here, and the reason is worth
- * keeping.** The obvious version — generate once per option and require
- * the questions to differ — fails on `degree-id`'s "Named as", which
- * chooses between numbers and solfège. That field changes what the
- * buttons say and not what is asked, which is legitimate and is not
- * inertness. The contract has no way to say "this one affects the
- * rendering rather than the question", so a sweep cannot tell a
- * display-only field from a dead one, and a test that cannot tell them
- * apart would either pass vacuously or fail on a working control. Written
- * out, tried, and abandoned rather than weakened.
- */
-/**
- * Exercises whose sound is struck rather than sustained.
- *
- * One, so far. Its attacks have to be shorter than the gap to the next
- * one or the rhythm is unreadable — at 160bpm a sixteenth is 93ms — and
- * its count-in is a click, which is a click on purpose.
+ * Exercises whose sound is struck rather than sustained: attacks must be
+ * shorter than the gap to the next note.
  */
 const PERCUSSIVE = new Set(['rhythm-id']);
 
 describe('what a percussive exercise is exempt from', () => {
   it('names only exercises that exist', () => {
-    // So the exemption cannot outlive the thing it exempts, which is how
-    // a carve-out quietly becomes a hole.
+    // So the exemption cannot outlive the thing it exempts.
     for (const id of PERCUSSIVE) {
       expect(EXERCISE_TYPES.map((d) => d.id), `${id} is exempted and does not exist`)
         .toContain(id);
@@ -312,18 +209,10 @@ describe('what a percussive exercise is exempt from', () => {
 });
 
 describe('settings that cannot change the question', () => {
-  /*
-    Swept over every exercise rather than demonstrated on one.
-
-    It used to be demonstrated on `key-id`, whose clef and read-source
-    were inert whenever the question was heard. That exercise has no
-    heard question any more (ADR 0028), so the example went — and an
-    example going is a bad reason for a property to stop being checked.
-    The property is about any field that declares itself conditional:
-    it has to be hidden somewhere and shown somewhere, or the predicate
-    is either hiding a working control or decorating one that is always
-    on.
-  */
+  // A conditional field must be shown somewhere, or its predicate hides a
+  // working control. A general "every option changes the question" sweep is
+  // not possible: display-only fields like `degree-id`'s "Named as" are
+  // legitimate and indistinguishable from dead ones.
   const settingsFor = (d: AnyExerciseDefinition, over: object) =>
     d.settings.coerce({ ...(d.settings.defaults as object), ...over });
 
@@ -332,13 +221,8 @@ describe('settings that cannot change the question', () => {
     .map((f) => f.id);
 
   /**
-   * Settings shapes a user can actually reach.
-   *
-   * Presentation is not the only thing a field can depend on — the
-   * Picardy third waits on a minor key being in play — so a sweep over
-   * the two modes alone would call that field "never shown" and be
-   * wrong about a control that works. Widening the other axes is the
-   * same lesson the palette sweeps keep teaching.
+   * Reachable settings shapes. Fields can depend on more than presentation
+   * (the Picardy third waits on minor), so modes are widened too.
    */
   const SHAPES = [
     { presentation: 'listen' as const },
@@ -348,15 +232,8 @@ describe('settings that cannot change the question', () => {
   ];
 
   /**
-   * And the same two presentations with everything else opened up, derived
-   * rather than listed.
-   *
-   * The four shapes above are a hand-written axis list, which is the habit
-   * that keeps costing: adding `relevant: (s) => s.borrowed` to the
-   * Neapolitan sixth made it invisible in all four and failed this sweep for
-   * a control that works perfectly well once borrowing is on. Deriving the
-   * widest shape from the schema means a field conditional on a switch
-   * nobody thought of here is still seen.
+   * Each presentation with everything else opened up, derived from the schema
+   * so a field conditional on an unlisted switch is still seen.
    */
   const widestShapes = (d: AnyExerciseDefinition) => d.presentations
     .map((presentation) => widestSettings(d, { presentation }));
@@ -378,20 +255,15 @@ describe('settings that cannot change the question', () => {
           ...reachable.map((shape) => shown(d, shape).includes(field.id)),
           ...widestShapes(d).map((settings) => (field.relevant?.(settings) ?? true)),
         ];
-        // A field conditional on something other than presentation —
-        // the Picardy third, which waits on a mode being in play — is
-        // allowed to be visible in both, so the only thing forbidden is
-        // being visible in none.
+        // Fields conditional on something other than presentation may be visible
+        // in both; only being visible in none is forbidden.
         expect(where.some(Boolean), `${d.id}: ${field.id} is never shown`).toBe(true);
       }
     }
   });
 
   it('hides what a heard question cannot use, and shows it again when read', () => {
-    // The concrete case, kept because the sweep above would pass over an
-    // app where nothing happened to be presentation-dependent. Scale
-    // identification has one of each: a clef that only a reader needs,
-    // and a playback direction only a listener hears.
+    // The concrete case, in case nothing happened to be presentation-dependent.
     const scale = EXERCISE_TYPES.find((d) => d.id === 'scale-id')!;
     expect(shown(scale, { presentation: 'listen' })).toContain('direction');
     expect(shown(scale, { presentation: 'listen' })).not.toContain('clef');

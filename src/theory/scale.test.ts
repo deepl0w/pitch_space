@@ -80,8 +80,7 @@ describe('degreeLabel', () => {
   });
 
   it('agrees with how the degree is actually spelled against the major scale', () => {
-    // The label claims an alteration; the spelling is what the user sees on the
-    // staff. They are computed separately, so they are worth cross-checking.
+    // The label and the spelling are computed separately, so cross-check them.
     const major = scaleType('major');
     for (const type of SCALE_TYPES) {
       const root = parsePitch('C4');
@@ -142,21 +141,9 @@ describe('scaleLadder', () => {
   });
 });
 
-/**
- * The form a scale comes down in, which the reference pages lean on.
- *
- * **Untested, and two pages reverse an index against it.** `Scales` draws
- * the ascending form and plays the descending one, lighting note
- * `length - 1 - i` as event `i` sounds — so the two forms having the same
- * number of notes is not a tidiness point, it is what keeps the lit note
- * under the note being heard. Nothing said so.
- *
- * It holds today for a narrow reason: the only substitution is melodic
- * minor for natural minor, and both have seven degrees. The catalogue
- * already carries pentatonic and symmetric families with other lengths, so
- * a second substitution is one edit away from misaligning every falling
- * note by a silent offset.
- */
+// The descending form a scale comes down in. `Scales` lights note
+// `length - 1 - i` as event `i` sounds, so both forms must have the same
+// number of notes.
 describe('the form a scale comes down in', () => {
   it('is asked of a catalogue with something in it', () => {
     expect(SCALE_TYPES.length, 'the scale catalogue came back nearly empty').toBeGreaterThan(10);
@@ -172,18 +159,9 @@ describe('the form a scale comes down in', () => {
   });
 
   it('lights the note it sounds, except where the app has accepted it does not', () => {
-    /*
-      The stave draws the ascending form and the descending play reverses an
-      index against it, so event `i` lights the ascending note at the same
-      degree. That is only honest where the two forms agree note for note.
-
-      Melodic minor is the one place they do not, and the app accepts it:
-      F♯ is lit while F sounds, coming down. Pinned as the *only* exception
-      rather than merely allowed, because a second scale with its own
-      descending form would spread that mismatch silently — the lit note
-      would simply be wrong somewhere new, with nothing on screen to say so
-      and no test to notice. Widening this list is a decision, not a detail.
-    */
+    // Event `i` lights the ascending note at the same degree, which is honest
+    // only where both forms agree. Melodic minor is the one accepted exception;
+    // widening this list is a decision.
     const root = parsePitch('C4');
     const differing = SCALE_TYPES.filter((type) => {
       const up = spellScale(root, type);
@@ -196,11 +174,7 @@ describe('the form a scale comes down in', () => {
   });
 
   it('still comes down differently where a scale really does', () => {
-    /*
-      The other side, so the property above cannot be met by making every
-      scale descend as itself. Melodic minor is the case the app already
-      plays and grades differently coming down.
-    */
+    // So the property above cannot be met by every scale descending as itself.
     const melodic = scaleType('melodic_minor');
     expect(descendingType(melodic).id, 'melodic minor no longer descends as the natural minor')
       .toBe('natural_minor');

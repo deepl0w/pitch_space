@@ -5,14 +5,8 @@ import type { CaptureFrame, CaptureSource } from '../audio/capture/source';
 import { concat, silence, sine } from '../audio/testing/signals';
 
 /**
- * The adapter between a device and the one method an exercise is allowed to
- * see, and specifically the half of it that is not the happy path.
- *
- * ADR 0047 is the reason this file exists at all. A refused microphone that
- * reaches an exercise as a take containing no notes is a wrong answer: it
- * resets the item's streak, drops it down the review ladder and drags the
- * figure on the home card, for a question the player never got to answer.
- * Those two outcomes are one boolean apart here and nowhere else.
+ * The microphone adapter's unhappy paths. A refused microphone must never
+ * reach an exercise as an empty take, which would mark it wrong (ADR 0047).
  */
 
 const RATE = 44_100;
@@ -46,7 +40,6 @@ function twoNotes(): Float32Array {
   );
 }
 
-/** Passing the time without spending it. */
 const instantly = () => Promise.resolve();
 
 /** Every case here asks for a take; none of them waits one out. */
@@ -67,11 +60,7 @@ describe('the microphone, as an exercise sees it', () => {
     }
   });
 
-  /*
-    The two refusals, separately, because the remedies are different: one is
-    a permission to grant and the other is a device to plug in, and a player
-    told the wrong one is sent to fix something that is not broken.
-  */
+  // The two refusals have different remedies, so they are reported separately.
   it.each([
     ['NotAllowedError', 'refused'],
     ['SecurityError', 'refused'],
@@ -86,15 +75,8 @@ describe('the microphone, as an exercise sees it', () => {
     expect(take.reason).toBe(reason);
   });
 
-  /**
-   * The case ADR 0047 is about, stated as the thing that must never happen
-   * rather than as the thing that does.
-   *
-   * A refusal and a silent room are both "the player did not get it right"
-   * from a grader's point of view, and they are not the same event. This
-   * asserts the shape the type already makes unrepresentable, because the
-   * type is what someone will reach for `as any` around in a hurry.
-   */
+  // A refusal and a silent room are different events (ADR 0047). The type
+  // already forbids this; asserted in case someone casts around it.
   it('never reports a refusal as a take that happened to be empty', async () => {
     const take = await heardFrom(() => refusing('NotAllowedError'));
 
@@ -113,12 +95,7 @@ describe('the microphone, as an exercise sees it', () => {
     await expect(heardFrom(() => exploding)).resolves.toBeTruthy();
   });
 
-  /**
-   * A device left running holds the recording indicator on. Asserted rather
-   * than trusted because the release is in a `finally` whose `try` is two
-   * files away, and nothing a user can see would tell them it had stopped
-   * happening until their camera light stayed lit.
-   */
+  /** A device left running keeps the recording indicator lit. */
   it('releases the device even when the take goes wrong', async () => {
     let stopped = 0;
     const source: CaptureSource = {
@@ -136,21 +113,12 @@ describe('the microphone, as an exercise sees it', () => {
   });
 
   it('will not hold a device open for longer than it has a use for', () => {
-    // A ceiling rather than a chosen length; the exercise passes its own.
-    // Asserted so that raising it is a decision rather than a typo.
+    // A ceiling, not a chosen length; raising it should be deliberate.
     expect(LONGEST_TAKE_SECONDS).toBeLessThanOrEqual(60);
     expect(LONGEST_TAKE_SECONDS).toBeGreaterThan(4);
   });
 
-  /**
-   * The guard on this file's own instrument.
-   *
-   * Every case above passes just as well against a take that really slept,
-   * and `heardFrom` is the only thing stopping them. If the injected clock
-   * ever stops being used, this is what says so — a real one would sit here
-   * for thirty seconds and fail the suite's own patience rather than any
-   * assertion.
-   */
+  /** Every case above relies on the injected clock; this checks it is used. */
   it('passes the length of a take without spending it', async () => {
     const started = Date.now();
     await heardFrom(() => recorded(twoNotes()), LONGEST_TAKE_SECONDS);
@@ -158,15 +126,8 @@ describe('the microphone, as an exercise sees it', () => {
   });
 });
 
-/**
- * The input's level, for drawing the player while they answer.
- *
- * What is worth holding is the lifecycle rather than the numbers: a level is
- * readable exactly while a take holds the device, and not before or after.
- * Getting that wrong is silent — a drawing that keeps reading after the take
- * reads a node on a closed graph, and one that reads `false` throughout just
- * shows the keyframe and looks fine.
- */
+// The input level is readable exactly while a take holds the device, and
+// not before or after. Getting that wrong is silent.
 describe('the level of what is coming in', () => {
   /** A source whose take ends only when the test says so. */
   function holding() {
@@ -183,9 +144,8 @@ describe('the level of what is coming in', () => {
   }
 
   it('reports nothing while no take is open', () => {
-    // Not zeroes: no take means nobody is listening, which is a different
-    // answer from a silent room (ADR 0047), and a drawing must be able to
-    // tell them apart.
+    // No take means nobody is listening, which differs from a silent room
+    // (ADR 0047).
     expect(microphoneIn().spectrum!(new Uint8Array(4))).toBe(false);
   });
 
@@ -206,20 +166,8 @@ describe('the level of what is coming in', () => {
   });
 
   it('lets go of the device when a take fails, too', async () => {
-    /*
-      The failure path is where a dangling reference would live: the source
-      was constructed, so it was tracked, and then `start` threw. If only
-      the success path cleared it, the drawing would keep asking a device
-      that never opened.
-    */
-    /*
-      A source that refuses *and still answers for its level*. With the
-      ordinary refusing fake this case passed with the release deleted,
-      because that fake has no `spectrum` at all — so a dangling reference
-      read `false` exactly as a cleared one does, and the case could not see
-      the thing it is named for. This one would answer `true` from beyond the
-      grave, which is what a missed release looks like.
-    */
+    // The source refuses but still answers for its level, so a missed release
+    // would read `true`; a fake without `spectrum` could not tell.
     const refusesButAnswers: CaptureSource = {
       ...refusing('NotAllowedError'),
       spectrum: (into) => { into.fill(9); return true; },

@@ -6,22 +6,9 @@ import { ALL_KEYS, type Mode, keyId } from '../theory/key';
 import { pitchName } from '../theory/pitch';
 import { optionIds, valuesOf, widestSettings, applyValue, type AnyField } from '../testing/settingsSpace';
 
-/**
- * Choosing which tonics a question may be built on.
- *
- * Three exercises grew the control at once — "Tonics" on progressions and
- * degrees, "Roots" on chords — and the first two share `keysIn` while the
- * third has its own filter of the same shape. One claim in three places is
- * the arrangement that drifts, so it is asserted in one.
- *
- * The claim has two halves and the second is the one worth the file.
- * **Narrowing**: picking a tonic means questions are built on it.
- * **Composition**: a tonic is not a key. `F` with the mode set to minor is
- * F minor and nothing else, and the same `F` with the mode set to major is
- * F major — so the control multiplies with mode rather than duplicating it,
- * and twelve chips plus two modes is twenty-four keys rather than a second
- * way of saying the nine the mode already chose.
- */
+// Choosing which tonics a question may be built on, asserted once for the
+// three exercises that offer it. A tonic composes with the mode rather than
+// naming a key: `F` is F minor under minor and F major under major.
 
 /** The pool each exercise draws from: anything within four accidentals. */
 const POOL = ALL_KEYS.filter((k) => Math.abs(k.accidentals) <= 4);
@@ -40,9 +27,8 @@ function resolveOptions(
 
 describe('narrowing a pool to chosen tonics', () => {
   it('leaves the pool alone when nothing is chosen', () => {
-    // Empty is "all", not "none". A settings blob with no tonics ticked is
-    // the default, so reading it as an empty pool would make the exercise
-    // ungeneratable out of the box.
+    // Empty means all, not none: it is the default, and an empty pool would
+    // make the exercise ungeneratable.
     for (const mode of ['major', 'minor'] as const) {
       expect(narrow(mode, [])).toEqual(poolFor(mode));
     }
@@ -77,26 +63,10 @@ describe('narrowing a pool to chosen tonics', () => {
   });
 
   it('ignores a tonic the mode cannot build, and keeps the mode', () => {
-    /*
-      The case where the two settings cannot both be satisfied: within four
-      accidentals A♭, E♭ and B♭ are major-only and B, F♯ and C♯ are
-      minor-only.
-
-      **The mode wins, and this is the third answer to that question**,
-      which is worth recording because the first two were each a defect.
-      Returning the whole unnarrowed pool meant ticking one tonic handed
-      you every key — the opposite of the request. Letting the tonic win
-      instead gave a mode control reading "Minor" while every question
-      came out major, with nothing on screen saying so; the user role
-      called that a bug rather than a surprise.
-
-      What makes the mode the right answer now is that the panel no longer
-      offers the pair: `keysField` lists only tonics the chosen modes can
-      build, and drops stored ones that are no longer offered. So this
-      branch is reachable only from a blob written before the mode
-      changed, and it resolves the way the panel would display it — no
-      tonic chosen, therefore no tonic filter.
-    */
+    // Within four accidentals some tonics exist in only one mode, and the
+    // mode wins. The panel never offers such a pair, so this is reachable only
+    // from a blob written before the mode changed, and resolves as the panel
+    // shows it: no tonic chosen.
     const tonicsOf = (mode: Mode) => poolFor(mode).map((k) => pitchName(k.tonic, false));
     expect(tonicsOf('minor'), 'A♭ minor is seven flats').not.toContain('Ab');
     expect(tonicsOf('major'), 'A♭ major is four flats').toContain('Ab');
@@ -133,17 +103,9 @@ describe('every exercise that offers the control', () => {
   });
 
   it('builds only on the tonic that was chosen', () => {
-    /*
-      End to end, through `generate` rather than through the filter, because
-      the filter being right and the generator calling it are two claims and
-      only the second is what a user meets.
-
-      Read off the generated exercise rather than recomputed: the tonic is in
-      `keyId` where there is a key and in `root` where there is not, which is
-      the difference between an exercise built in a key and one built on a
-      note. Chord identification has no key at all, which is why its control
-      is called Roots.
-    */
+    // End to end through `generate`, since the generator calling the filter
+    // is what a user meets. The tonic is in `keyId` for keyed exercises and
+    // in `root` for chord identification, which has no key.
     for (const { type, field } of withTonics) {
       if (field.kind !== 'multi') continue;
       for (const option of resolveOptions(field, type.settings.defaults).slice(0, 4)) {
@@ -165,27 +127,10 @@ describe('every exercise that offers the control', () => {
   });
 
   it('builds on what the panel shows lit, for a pair the panel cannot offer', () => {
-    /*
-      The other half of "the mode wins", and the half nothing asserted.
-
-      `keysIn` resolving a stale tonic to the mode is one claim; the panel
-      displaying that same resolution is another, and they live in different
-      functions — `keysIn` returns a pool and `keysField.selected` returns
-      chips. Each was changed on its own twice in three days, and they agree
-      at the moment only because both were written to. Two independent
-      fallbacks that happen to coincide are exactly what a test is for: a
-      third change to either is otherwise silent, and the symptom is the one
-      the user role already reported, a control showing a selection that
-      nothing honours.
-
-      The offending pair is derived rather than written down. "A♭ with minor
-      only" is true today and was wrong once already in this file's history
-      — a case built on D♯ asserted the asymmetry and reached the
-      unrecognised-tonic branch instead, because D♯ minor is six sharps and
-      is not a chip at all. So the stale ids here are whatever widening
-      another control offers that this configuration does not, which stays
-      correct when the pool or the accidental cap moves.
-    */
+    // `keysIn` and `keysField.selected` resolve a stale tonic independently;
+    // they must agree, or the panel lights a chip nothing honours. Stale ids
+    // are derived from what other controls offer, so they survive changes to
+    // the pool or the accidental cap.
     let asked = 0;
     for (const { type, field } of withTonics) {
       if (field.kind !== 'multi') continue;
@@ -200,9 +145,8 @@ describe('every exercise that offers the control', () => {
           const stale = wide.filter((id) => !offered.includes(id));
           if (stale.length === 0) continue;
 
-          // Only the stale ones chosen, so the generator has nothing it can
-          // honour and has to fall back — the blob a user gets by picking
-          // tonics and then changing the mode.
+          // Only stale ids chosen: the blob left by picking tonics and then
+          // changing the mode.
           const settings = type.settings.coerce(applyValue(field, narrowed, stale));
           const lit = new Set(field.selected(settings as never)
             .map((id) => id.replace(/^tonic:/, '')));

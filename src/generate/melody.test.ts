@@ -13,22 +13,9 @@ import { makeRng } from '../theory/rng';
 /** The meter the motif planner is exercised in. */
 const TS44 = timeSignature('4/4');
 
-/**
- * What the melody generator claims, and how the claims are checkable.
- *
- * The brief asks for lines that follow real patterns rather than random
- * notes, and "sounds musical" is not a thing a test can see. What makes
- * this falsifiable is that every note carries its own analysis: the
- * search computes a role to enforce its constraints, so the role can be
- * checked against the notes either side of it.
- *
- * **So these tests re-derive nothing.** They take the role the
- * generator asserted and ask whether the three-note neighbourhood
- * actually supports it. A generator that mislabels is caught; one that
- * merely sounds odd is not, and that is the honest boundary — the
- * weights are a tuning problem with no ground truth and pinning them
- * would make tuning impossible.
- */
+// Every note carries the role the generator computed, so these tests check
+// that role against its neighbours rather than re-deriving it. A mislabel is
+// caught; an odd-sounding line is not, since the weights are a tuning problem.
 
 const METERS = ['4/4', '3/4', '6/8'].map(timeSignature);
 const SEEDS = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
@@ -49,10 +36,8 @@ function caseAt(index: number, key: Key, bars = 4): Case {
   const rhythm = generateRhythm(makeRng(index + 1), {
     timeSignature: ts, bars, allowRests: true, syncopationsPerBar: index % 2,
   });
-  // Through `slotsOf`, not a copy of it. Which written events are sounds
-  // is one rule — a rest is not a slot, and neither is a note tied from
-  // the one before it — and a harness that restates it is a harness that
-  // agrees with whatever it was reading when it was written.
+  // Through `slotsOf`, not a copy, so the harness cannot drift from the rule
+  // about which written events are sounds.
   const slots = slotsOf(rhythm);
   const notes = generateMelody(makeRng(index + 2), { harmony, slots, range: RANGE });
   return { harmony, slots, notes, label: `seed ${index} ${key.tonic.letter} ${ts.id}` };
@@ -80,11 +65,8 @@ describe('the sweep itself', () => {
   });
 
   it('reaches every role it declares, or the checks below are idle', () => {
-    // A role nothing produces is a branch of the classifier no test
-    // touches. This does not require all seven — anticipation and
-    // escape are genuinely rare — but it does require more than
-    // chord tones, or "every non-chord tone is classifiable" is
-    // vacuously true.
+    // Not all roles are required (some are rare), but more than chord tones,
+    // or the non-chord-tone checks are vacuous.
     const roles = new Set(SWEEP.flatMap((c) => c.notes.map((n) => n.role)));
     expect(roles.has('chord-tone')).toBe(true);
     expect([...roles].filter((r) => r !== 'chord-tone').length).toBeGreaterThan(1);
@@ -93,9 +75,7 @@ describe('the sweep itself', () => {
 
 describe('every note is accounted for', () => {
   it('is a chord tone exactly when it says it is', () => {
-    // Both directions. "Says chord-tone and is one" alone would pass
-    // on a generator that called everything a chord tone and never
-    // produced anything else.
+    // Both directions, or calling everything a chord tone would pass.
     for (const c of SWEEP) {
       for (const note of c.notes) {
         const isTone = chordTones(c, note).has(pitchClass(midiOf(note.pitch)));
@@ -106,12 +86,8 @@ describe('every note is accounted for', () => {
   });
 
   it('steps into and out of a passing note, the same way', () => {
-    /*
-      The definition, asserted of the neighbourhood rather than taken
-      from the generator. A "passing note" that leaps in is the
-      commonest way a naive line goes wrong, and it is invisible
-      without the label to check against.
-    */
+    // The definition, checked against the neighbourhood: a "passing note"
+    // that leaps in is the commonest way a naive line goes wrong.
     for (const c of SWEEP) {
       for (const [i, note] of c.notes.entries()) {
         if (note.role !== 'passing') continue;
@@ -142,9 +118,8 @@ describe('every note is accounted for', () => {
   });
 
   it('prepares a suspension and resolves it down by step', () => {
-    // The one dissonance licensed on a strong beat, so its definition
-    // is the thing that licence rests on: held from the chord before,
-    // falling by a step into the chord it is over.
+    // The one dissonance licensed on a strong beat: held from the chord
+    // before, falling by step into the one it is over.
     for (const c of SWEEP) {
       for (const [i, note] of c.notes.entries()) {
         if (note.role !== 'suspension') continue;
@@ -178,12 +153,8 @@ describe('every note is accounted for', () => {
 
 describe('what the line does as a line', () => {
   it('puts a chord tone on every strong beat, or a prepared suspension', () => {
-    /*
-      The constraint that makes a generated line imply its harmony
-      rather than merely avoid clashing with it. The exception is
-      named and is the only one: a suspension is a dissonance the
-      previous chord prepared.
-    */
+    // What makes a line imply its harmony. The only exception is a
+    // suspension, which the previous chord prepared.
     for (const c of SWEEP) {
       const ts = c.harmony.timeSignature;
       for (const note of c.notes) {
@@ -216,10 +187,7 @@ describe('what the line does as a line', () => {
   });
 
   it('mostly moves by step, which is what makes it a line and not a list', () => {
-    // A proportion rather than a rule, and a loose one: the weights
-    // are a tuning problem and this asserts only that stepwise motion
-    // is the default rather than an accident. Measured across the
-    // sweep rather than per phrase, so one angular line is allowed.
+    // A loose proportion across the sweep, not a rule: one angular line is allowed.
     const intervals = SWEEP.flatMap((c) => c.notes.slice(1).map(
       (n, i) => Math.abs(midiOf(n.pitch) - midiOf(c.notes[i].pitch)),
     ));
@@ -228,21 +196,9 @@ describe('what the line does as a line', () => {
   });
 
   it('does not trade two notes back and forth for a phrase', () => {
-    /*
-      Blandness, which the plan names as this generator's real failure
-      mode rather than illegality — and it was real. Every hard
-      constraint was satisfied by lines reading `E5 C5 E5 C5 E5 C5
-      E5`: two chord tones alternating for a whole phrase, legal and
-      characterless. The `repeat` penalty missed it because no pitch
-      repeats consecutively.
-
-      A measured proportion across the sweep rather than a rule, for
-      the reason this file says at the top: A–B–A is a neighbour
-      figure and perfectly good once. What is wrong is a phrase made
-      of them. The bound is loose — it sits at about 3% and fails well
-      before a line goes back to alternating — so tuning the weight
-      does not move it.
-    */
+    // Blandness: two chord tones alternating for a phrase satisfies every
+    // hard constraint and the `repeat` penalty. A loose proportion, since
+    // A–B–A is a good neighbour figure once.
     const occurrences = SWEEP.flatMap((c) => {
       const midis = c.notes.map((n) => midiOf(n.pitch));
       return midis.slice(2).map((_, i) => midis[i + 2] === midis[i]);
@@ -253,14 +209,8 @@ describe('what the line does as a line', () => {
   });
 
   it('has one high point, not a plateau at the top', () => {
-    /*
-      "A single clear high point" is the shape claim, and the
-      checkable half is that the maximum is not reached repeatedly.
-      Asserted as a proportion of phrases rather than of every one,
-      because a short line over a static harmony can legitimately
-      touch its ceiling twice and failing on that would be pinning an
-      aesthetic.
-    */
+    // A proportion of phrases, since a short line over static harmony may
+    // legitimately touch its ceiling twice.
     const singlePeaked = SWEEP.filter((c) => {
       const midis = c.notes.map((n) => midiOf(n.pitch));
       const top = Math.max(...midis);
@@ -281,8 +231,7 @@ describe('determinism', () => {
   });
 
   it('does not ignore the seed', () => {
-    // The other half, and the one a constant generator would pass
-    // without: different seeds have to give different lines.
+    // A constant generator would pass the case above.
     const lines = new Set(SWEEP.map((c) => c.notes.map((n) => midiOf(n.pitch)).join(',')));
     expect(lines.size / SWEEP.length).toBeGreaterThan(0.9);
   });
@@ -323,26 +272,10 @@ describe('the awkward inputs', () => {
 });
 
 /**
- * What a shape buys, asserted as a relation rather than as a rate.
- *
- * `offShape`'s comment records the measurement it was tuned on — 12% interval
- * agreement between restated bars with no shape, 46% at the shipped weight —
- * and those numbers belong in a comment and not in here. They are tuning:
- * the whole point of a per-semitone penalty is that somebody can move it, and
- * a test pinning 46% would make the dial unturnable, which this project has a
- * convention against.
- *
- * The claim underneath them is not tuning. **A bar that restates a motif
- * agrees with its original more than an unrelated bar does** — if that is
- * false the shape is doing nothing, whatever the rate happens to be, and no
- * amount of retuning is the answer.
- *
- * Asserted with a margin well under what was measured. Over twenty batches of
- * forty seeds, across every key and at both phrase lengths, the smallest
- * margin seen was twelve points and the aggregate was about twenty-one; the
- * threshold here is eight. Chosen so the case fails when the relation breaks
- * rather than when somebody turns the dial, which is the line between pinning
- * a constraint and pinning a taste.
+ * A bar that restates a motif agrees with its original more than an
+ * unrelated bar does. Asserted as a relation with a margin well under what
+ * was measured, so it fails when the relation breaks, not when the
+ * `offShape` weight is retuned.
  */
 describe('restating a motif', () => {
   /** Interval agreement between every pair of bars, split by whether they restate. */
@@ -351,9 +284,8 @@ describe('restating a motif', () => {
     const harmony = generateHarmony(makeRng(seed), { key, timeSignature: TS44, bars });
 
     const slots = slotsOf(plan.bars);
-    // Which bar each slot fell in, read back from where it starts rather
-    // than accumulated while filtering — so this does not have to repeat
-    // the rule about what counts as a slot in order to count them.
+    // Which bar each slot fell in, read back from its start so the slot rule
+    // is not repeated here.
     const barOf = slots.map((slot) => plan.bars
       .findIndex((bar) => slot.startTick >= bar.startTick
         && slot.startTick < bar.startTick + bar.ticks));
@@ -361,8 +293,7 @@ describe('restating a motif', () => {
     const notes = generateMelody(makeRng(seed), {
       harmony, slots, range: [60, 84], shape: plan.shape,
     });
-    // Intervals within a bar only: the step across a barline belongs to
-    // neither bar's idea.
+    // Within a bar only: the step across a barline belongs to neither bar's idea.
     const perBar: number[][] = plan.bars.map(() => []);
     for (let i = 1; i < notes.length; i += 1) {
       if (barOf[i] !== barOf[i - 1]) continue;

@@ -6,13 +6,8 @@ import type { ItemId } from '../exercises/types';
 import { versioned } from './migrate';
 import { ATTEMPT_SCHEMA, attemptRow, type Attempt, type AttemptRow } from './schema';
 
-/**
- * The history store, over a log a test owns.
- *
- * Three states rather than two: a history that has not loaded yet and a
- * history that cannot load are both "no attempts" to a careless screen, and
- * the difference is whether the user is about to lose something.
- */
+// Three states, not two: "not loaded yet" and "cannot load" both look like no
+// attempts, and the difference is whether the user is about to lose something.
 
 function attempt(over: Partial<Attempt> = {}): Attempt {
   return {
@@ -24,15 +19,8 @@ function attempt(over: Partial<Attempt> = {}): Attempt {
     startedAt: 1_000,
     answeredAt: 2_000,
     items: ['interval:m3:up'],
-    /*
-      Every fixture declares a line, because the fold skips an attempt
-      without one — untracked practice (0041) and pre-line history (0042)
-      are both real and neither is an error. A fixture that left this off
-      would make `tallyItems` return an empty map, which the positive
-      cases below would catch and the negative ones would not: `has(key)`
-      is `false` for an item that was never credited *and* for a history
-      that was never folded.
-    */
+    // Every fixture declares a line, because the fold skips attempts without
+    // one (ADRs 0041, 0042), and `has(key)` would then be false for everything.
     askable: ['interval:m3:up', 'interval:P5:up'],
     outcomes: [{ item: 'interval:m3:up', correct: true }],
     correct: true,
@@ -50,9 +38,8 @@ const LINE: ProgressLine = {
 /** A log that refuses everything, as a device with no storage quota does. */
 function brokenLog(): Log<AttemptRow> {
   const refuse = () => Promise.reject(new Error('no storage'));
-  // Durable, because what this exercises is the read *failing* — a log
-  // that admitted to being volatile would be reported unavailable before
-  // it ever threw, and the throw is the path under test.
+  // Durable, because the throw is the path under test; a volatile log would
+  // be reported unavailable before reading.
   return { durable: true, append: refuse, all: refuse, count: refuse, clear: refuse };
 }
 
@@ -65,8 +52,7 @@ describe('loading a history', () => {
   });
 
   it('becomes ready and empty where there is nothing stored', async () => {
-    // Distinct from "loading": an empty history the user can trust is a
-    // different claim from one the app has not looked at.
+    // An empty history the user can trust is a different claim from one not yet read.
     const store = createProgressStore(memoryLog<AttemptRow>());
     await store.getState().load();
     expect(store.getState().status).toBe('ready');
@@ -81,8 +67,7 @@ describe('loading a history', () => {
   });
 
   it('sorts by the time answered rather than trusting the order it was handed', async () => {
-    // A row written by a release that indexed a different field would come
-    // back in an order nothing downstream expects.
+    // A row written by a release that indexed differently could arrive out of order.
     const rows = [
       attemptRow(attempt({ id: 'c', answeredAt: 300 })),
       attemptRow(attempt({ id: 'a', answeredAt: 100 })),
@@ -94,8 +79,7 @@ describe('loading a history', () => {
   });
 
   it('skips a row it cannot read, keeps the rest, and says how many', async () => {
-    // Surfaced rather than swallowed: a non-zero count here is the first
-    // evidence a migration is wrong.
+    // Surfaced: a non-zero count is the first evidence a migration is wrong.
     const rows = [
       attemptRow(attempt({ id: 'good', answeredAt: 100 })),
       versioned(ATTEMPT_SCHEMA, { id: 'half-written' }) as AttemptRow,
@@ -110,14 +94,8 @@ describe('loading a history', () => {
     expect(store.getState().status).toBe('ready');
   });
 
-  /**
-   * A row written by a newer release is intact, and counting it as unreadable
-   * told the user their history was corrupt. The obvious response to that is
-   * to clear the history — which is the one action that would actually destroy
-   * it, and the data would otherwise have come back on the next update.
-   *
-   * Reported separately so the screen can say which of the two happened.
-   */
+  // A row from a newer release is intact; calling it unreadable invites the
+  // user to clear the history, the one action that would destroy it.
   it('separates a row from a newer release from a row it cannot read', async () => {
     const rows = [
       attemptRow(attempt({ id: 'good', answeredAt: 100 })),
@@ -181,9 +159,8 @@ describe('recording an attempt', () => {
   });
 
   it('keeps the session even when the device refuses the write', async () => {
-    // Losing a session's worth of answers because a quota was hit
-    // mid-practice is a worse failure than a history that does not survive
-    // the tab.
+    // Losing a session's answers to a quota is worse than a history that
+    // does not survive the tab.
     const store = createProgressStore(brokenLog());
     const recorded = attempt();
     await store.getState().record(recorded);
@@ -215,9 +192,8 @@ describe('clearing a history', () => {
 
 describe('choosing where attempts go', () => {
   it('falls back to memory where there is no IndexedDB', async () => {
-    // Under node there is none, which is the same position as a browser
-    // with storage disabled: a working app with a history that lasts the
-    // session, rather than a screen that will not load.
+    // Node has none, like a browser with storage disabled: a session-long
+    // history rather than a screen that will not load.
     const log = defaultAttemptLog();
     await log.append(attemptRow(attempt()));
     expect(await log.count()).toBe(1);
@@ -238,8 +214,7 @@ describe('folding a history into per-item counts', () => {
       attempt({ outcomes: [{ item: m3, correct: false }] }),
       attempt({ outcomes: [{ item: p5, correct: true }] }),
     ]);
-    // m3 ends on a wrong answer, so its streak is 0 where p5's is 1 — the
-    // field the schedule reads, and the one totals cannot give it.
+    // The streak is the field the schedule reads, and totals cannot give it.
     expect(tally.get(tallyKey(LINE, m3 as ItemId)))
       .toEqual({ seen: 2, correct: 1, lastSeenAt: 2000, streak: 0 });
     expect(tally.get(tallyKey(LINE, p5 as ItemId)))
@@ -256,8 +231,7 @@ describe('folding a history into per-item counts', () => {
   });
 
   it('credits only what was tested, never what the exercise merely contained', () => {
-    // This is the whole claim: an item in the bar that the user was not
-    // asked about must not teach the schedule that they know it.
+    // The whole claim: an item the user was not asked about must not be credited.
     const tally = tallyItems([attempt({
       items: [m3, p5],
       outcomes: [{ item: m3, correct: true }],
@@ -268,8 +242,7 @@ describe('folding a history into per-item counts', () => {
   });
 
   it('remembers the most recent sighting, whatever order the attempts arrive in', () => {
-    // Both orders, because keeping the first and keeping the last agree on
-    // a history that only ever runs one way.
+    // Both orders, since keeping first and keeping last agree on sorted input.
     const seen = (times: number[]) => tallyItems(
       times.map((answeredAt) => attempt({ answeredAt, outcomes: [{ item: m3, correct: true }] })),
     ).get(tallyKey(LINE, m3 as ItemId))?.lastSeenAt;
@@ -283,12 +256,8 @@ describe('tallying by eye and by ear', () => {
   /** The same answer space, read rather than heard — a different line. */
   const READING: ProgressLine = { ...LINE, presentation: 'read' };
 
-  /**
-   * ADR 0010: progress is tracked against the item *and* the sense it was
-   * tested through. The contract already said so; the code summed them, so
-   * a user fluent by eye and hopeless by ear showed as middling at both —
-   * hiding exactly the weakness the schedule exists to find.
-   */
+  // ADR 0010: progress is tracked per item and per sense, so being fluent by
+  // eye must not mask being weak by ear.
   it('keeps a read attempt and a heard attempt at one item apart', () => {
     const tally = tallyItems([
       attempt({ id: 'r', presentation: 'read', outcomes: [{ item: m3, correct: true }] }),
@@ -301,17 +270,8 @@ describe('tallying by eye and by ear', () => {
     expect(tally.size).toBe(2);
   });
 
-  /*
-    The key is built rather than concatenated at each call site, and the
-    item id survives it whole.
-
-    Asserted as a suffix rather than as the finished string: the line's
-    half is `lineKey`'s business and `line.test.ts` pins its shape, while
-    what this half owes is that an id full of colons — every id has at
-    least one — comes back out unmangled. That is why the join is two
-    colons and not one, and a single colon would let a line ending in one
-    and an item beginning with one produce another pair's key.
-  */
+  // Asserted as a suffix: the line half is `line.test.ts`'s business. Every id
+  // contains colons, hence the two-colon join, so keys cannot collide.
   it('builds a key that keeps the item id intact', () => {
     expect(tallyKey(LINE, m3)).toMatch(/::interval:m3:up$/);
     expect(tallyKey(READING, m3)).toMatch(/::interval:m3:up$/);
@@ -320,20 +280,8 @@ describe('tallying by eye and by ear', () => {
   });
 });
 
-/**
- * A volatile log is not an empty history, and the difference is the whole
- * point of the status.
- *
- * The defect this pins shipped: `defaultAttemptLog` falls back to memory
- * when a browser refuses IndexedDB, the fallback works, `all()` answers
- * `[]`, and the store reported `ready` with no attempts — which is
- * byte-identical to a brand-new profile. A learner with months of
- * practice and blocked storage saw a stranger's screen, in silence,
- * because nothing had failed.
- *
- * Found from outside by blocking storage in a browser, not by the suite,
- * which had no way to express the difference until `Log` declared it.
- */
+// A volatile log is not an empty history: a memory fallback answering `[]`
+// would otherwise look exactly like a brand-new profile.
 describe('a log that cannot keep anything', () => {
   it('reads as unavailable rather than as an empty history', async () => {
     const store = createProgressStore(memoryLog<AttemptRow>([], { durable: false }));
@@ -343,9 +291,7 @@ describe('a log that cannot keep anything', () => {
   });
 
   it('still reads as ready when the log is durable and simply empty', async () => {
-    // The control: without it the case above passes for a store that
-    // reports `unavailable` unconditionally, which is the same screen for
-    // a different wrong reason.
+    // The control, against a store that reports `unavailable` unconditionally.
     const store = createProgressStore(memoryLog<AttemptRow>());
     await store.getState().load();
     expect(store.getState().status).toBe('ready');

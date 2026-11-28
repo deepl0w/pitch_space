@@ -55,7 +55,7 @@ describe('which item the next question aims at', () => {
   it('aims at nothing when nothing is due, leaving the draw its own', () => {
     const history = tallies(line.askable.map((item) => [item, resting]));
     expect(nextWish(line, history, NOW)).toBeUndefined();
-    // And the moment the shortest rest at that rung runs out, it aims again.
+    // Once the shortest rest at that rung runs out, it aims again.
     expect(nextWish(line, history, NOW + INTERVALS_MS[4])).toBeDefined();
   });
 
@@ -68,12 +68,8 @@ describe('which item the next question aims at', () => {
   });
 
   it('works through every miss in turn, not the first two in the catalogue', () => {
-    /*
-      Every item seen and missed, the state a struggling learner reaches.
-      A miss is infinitely overdue, and two infinities tied and fell to
-      catalogue order, so the queue alternated the first two misses for
-      ever. Asked over a whole rotation: each miss once before any twice.
-    */
+      // A miss is infinitely overdue, and tied infinities fell to catalogue
+      // order. Asked over a whole rotation: each miss once before any twice.
     const wide: ProgressLine = {
       ...line,
       askable: ['interval:m2:up', 'interval:M2:up', 'interval:m3:up', 'interval:M3:up', 'interval:P4:up'] as ItemId[],
@@ -96,21 +92,9 @@ describe('which item the next question aims at', () => {
   });
 });
 
-/**
- * The queue as an order, over histories nobody chose by hand.
- *
- * **Asked for after the ping-pong, and shaped by what is actually
- * observable.** The defect was `Infinity − Infinity` reaching `sort` as
- * `NaN`: the comparison said "tie", the tie fell to catalogue index, and a
- * learner who had missed everything was asked the first two items for ever.
- *
- * There is no assertion to write that reads "no NaN". `schedule` builds its
- * rows from `line.askable` in order and exposes no ratio, so a comparator
- * that returns nonsense is invisible at the boundary — except in what it
- * does to the sequence a learner is given. So the sequence is the test:
- * an inconsistent comparator cannot rotate through a pool, and a total
- * order must.
- */
+// The queue as an order, over generated histories. A comparator returning
+// `NaN` on `Infinity − Infinity` is invisible at the boundary except in the
+// sequence it produces: an inconsistent order cannot rotate through a pool.
 describe('the queue over histories nobody chose', () => {
   /** A small deterministic generator, so any failure reproduces exactly. */
   function rng(seed: number): () => number {
@@ -128,11 +112,8 @@ describe('the queue over histories nobody chose', () => {
   });
 
   /**
-   * Practising the queue, as a session does: ask what it wishes for, record
-   * the miss, move the clock on.
-   *
-   * Recording matters — without it the history never changes and any
-   * comparator ping-pongs, which would make this pass against the defect.
+   * Practise the queue as a session does: ask, record the miss, move the clock.
+   * Recording matters, or any comparator ping-pongs and this passes against the defect.
    */
   function askedOver(line: ProgressLine, start: Map<TallyKey, ItemTally>, rounds: number) {
     const history = new Map(start);
@@ -141,8 +122,7 @@ describe('the queue over histories nobody chose', () => {
     let previous: ItemId | undefined;
 
     for (let i = 0; i < rounds; i += 1) {
-      // How much choice the schedule had at this moment, which is what
-      // decides whether repeating an item was the only honest answer.
+      // How much choice the schedule had, which decides whether a repeat was justified.
       const dueNow = schedule(line, history, now).filter((row) => row.due).length;
       const wish = nextWish(line, history, now, previous);
       if (wish === undefined) break;
@@ -161,7 +141,7 @@ describe('the queue over histories nobody chose', () => {
         tallyKey(line, item), { seen: 1, correct: 0, lastSeenAt: NOW - 1000, streak: 0 },
       ]));
 
-      // Three times round is room enough; the defect never reached three.
+      // Three times round is room enough.
       const asked = askedOver(line, everythingMissed, size * 3).map((step) => step.item);
       const reached = new Set(asked).size;
       expect(reached, `a pool of ${size} never got past ${reached} of them`).toBe(size);
@@ -169,15 +149,8 @@ describe('the queue over histories nobody chose', () => {
   });
 
   /**
-   * One generated history: a pool, and a tally for most of its items.
-   *
-   * **Weighted towards misses on purpose.** The tie this is about needs two
-   * items equally overdue at the same moment, which only several streak-0
-   * tallies produce — ordinary histories almost never build one and a
-   * beginner's pool always does, which is why the defect reached a user and
-   * not a test. A generator drawing streaks uniformly makes the shape that
-   * can fail rare, and a sweep over shapes that cannot fail is a sweep over
-   * nothing. Architect's addendum to ADR 0037 makes the same point.
+   * One generated history: a pool and a tally for most of its items.
+   * Weighted towards misses, since only several streak-0 tallies can tie (ADR 0037).
    */
   function generated(seed: number) {
     const next = rng(seed);
@@ -202,11 +175,7 @@ describe('the queue over histories nobody chose', () => {
   const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
   it('generates the shape that can actually fail', () => {
-    /*
-      The corpus, before anything is asked of it. A pool with at most one
-      miss cannot produce the tie, so a run of such histories would pass the
-      case below however the comparator behaved.
-    */
+    // A pool with at most one miss cannot tie, so the corpus must have plenty.
     const withTwo = SEEDS.filter((seed) => missesIn(generated(seed).history) >= 2).length;
     expect(withTwo, 'almost no generated history has two items missed at once')
       .toBeGreaterThan(SEEDS.length / 2);
@@ -217,15 +186,8 @@ describe('the queue over histories nobody chose', () => {
       const { line, history } = generated(seed);
 
       const asked = askedOver(line, history, 12);
-      /*
-        A repeat is allowed exactly where the schedule had nothing else due
-        — the fallback `nextWish` is explicit about, since the alternative
-        is a question the schedule has no reason for. Asked of how many
-        were due at that moment rather than of the pool's size, which was
-        this case's own first mistake: recording a miss every round leaves
-        the asked item due again at once, so a pool of five with four
-        resting legitimately repeats one for ever.
-      */
+      // A repeat is allowed only where nothing else was due, counted at that
+      // moment rather than from pool size, since each recorded miss is due again at once.
       const unjustified = asked.filter((step, i) =>
         i > 0 && step.item === asked[i - 1].item && step.dueNow > 1);
 

@@ -6,23 +6,9 @@ import {
 import { ALL_KEYS, keyId, keyName, relativeKey } from './key';
 import { pitchClass } from './pitch';
 
-/**
- * The circle, asked what the circle is.
- *
- * Four of this module's five exports had no test at all. That is worth
- * saying because the module is derived rather than written out — the
- * positions, the enharmonic pairs and the relations all fall out of
- * `accidentals % 12` — and derivation is exactly what makes a snapshot
- * test useless and a property test cheap. Every claim below is a fact
- * about the circle of fifths rather than about this implementation, so
- * none of them pins a decision anybody is free to change.
- *
- * The page built on it has a defect history: it printed one signature for
- * two spellings, which is the enharmonic case, and a wedge that could not
- * be reached by keyboard. Neither was visible from a unit test, and
- * neither is what these hold — what they hold is the arithmetic those
- * screens read off.
- */
+// The circle of fifths, checked against facts about the circle rather than
+// this implementation. Everything derives from `accidentals % 12`, so
+// property tests are cheap and snapshots useless.
 
 const majorKeys = ALL_KEYS.filter((k) => k.mode === 'major');
 
@@ -43,12 +29,8 @@ describe('the wheel itself', () => {
     expect(unseated, 'a key the wheel has nowhere to put').toEqual([]);
   });
 
-  /**
-   * The defining property, and the one the comment claims: a step
-   * clockwise adds a sharp, which is the same thing as rising a fifth.
-   * Asserted on pitch class rather than on spelling, because the step from
-   * six sharps to seven is F♯ to C♯ and the step past it wraps.
-   */
+  // A step clockwise rises a fifth. Asserted on pitch class, because the step
+  // past seven sharps wraps.
   it('rises a fifth at every step, all the way round', () => {
     for (let index = 0; index < 12; index += 1) {
       const here = CIRCLE[index].major[0];
@@ -59,18 +41,11 @@ describe('the wheel itself', () => {
     }
   });
 
-  /**
-   * Enharmonic twins share a seat, with the plainer spelling first.
-   *
-   * This is the arithmetic the page got wrong once by printing one
-   * signature for two spellings: the keys *are* at one position and their
-   * signatures are *not* the same, and only the first half is this
-   * module's business.
-   */
+  // Enharmonic twins share a seat, plainer spelling first. Their signatures
+  // differ, but that is not this module's business.
   it('seats an enharmonic pair together, plainer spelling first', () => {
     const shared = CIRCLE.filter((position) => position.major.length > 1);
-    // The population: a circle with no enharmonic pair on it would satisfy
-    // everything below by having nothing to order.
+    // Population guard: with no enharmonic pair, everything below is vacuous.
     expect(shared.length, 'no position seats two spellings').toBeGreaterThan(1);
 
     for (const position of shared) {
@@ -95,14 +70,8 @@ describe('how one key stands to another', () => {
   /** Every ordered pair, which is what makes the symmetries checkable. */
   const pairs = ALL_KEYS.flatMap((a) => ALL_KEYS.map((b) => [a, b] as const));
 
-  /**
-   * The relations that are their own inverse, and the one that is not.
-   *
-   * Dominant and subdominant are the same step read from opposite ends,
-   * so one implies the other and an implementation that computed them
-   * independently could disagree. The rest are symmetric by what they
-   * mean: a relative's relative is the key you started from.
-   */
+  // Dominant and subdominant are one step read from opposite ends, so
+  // independent computations could disagree; the rest are symmetric.
   it('names the inverse relation from the other end', () => {
     const seen: Record<string, number> = {};
     const broken: string[] = [];
@@ -125,9 +94,8 @@ describe('how one key stands to another', () => {
       }
     }
 
-    // Every relation with an inverse actually occurs, or its row above is
-    // a rule over nothing. The enharmonic one is the easiest to lose: it
-    // needs a key whose spelling has a twin, which only six positions do.
+    // Every relation with an inverse must occur, or its row is a rule over
+    // nothing. Enharmonic needs one of the six twinned positions.
     for (const relation of Object.keys(inverse)) {
       expect(seen[relation], `no pair is ${relation}, so its inverse is untested`)
         .toBeGreaterThan(0);
@@ -135,22 +103,9 @@ describe('how one key stands to another', () => {
     expect(broken).toEqual([]);
   });
 
-  /**
-   * Parallel and enharmonic are both "the same sound" and are not the
-   * same thing, which nothing above could tell apart.
-   *
-   * Found by mutation: swapping the two in the implementation left every
-   * case here green, because both are symmetric, both occur, and the
-   * inverse rule holds either way. Symmetry is a property of the pair and
-   * says nothing about which name belongs to it.
-   *
-   * The distinction is what a musician means. **Parallel** is one tonic,
-   * two modes — C major and C minor, the same note sounding major or
-   * minor. **Enharmonic** is one sound, one mode, two spellings — C♯
-   * major and D♭ major, which are the same keys on a piano and different
-   * keys on a page. So: share a pitch class and differ in mode, parallel;
-   * share a pitch class and agree in mode, enharmonic.
-   */
+  // Parallel and enharmonic are both symmetric, so the inverse rule cannot
+  // tell them apart. Parallel: same pitch class, different mode. Enharmonic:
+  // same pitch class, same mode, different spelling.
   it('tells a parallel key from an enharmonic one', () => {
     let parallels = 0;
     let enharmonics = 0;
@@ -160,8 +115,7 @@ describe('how one key stands to another', () => {
       if (keyId(a) === keyId(b)) continue;
       if (pitchClass(a.tonic) !== pitchClass(b.tonic)) continue;
       const relation = relationBetween(a, b);
-      // The relative of a key never shares its tonic, so nothing here is
-      // shadowed by the earlier branch.
+      // A relative never shares its tonic, so the earlier branch shadows nothing.
       const wanted = a.mode === b.mode ? 'enharmonic' : 'parallel';
       if (wanted === 'parallel') parallels += 1; else enharmonics += 1;
       if (relation !== wanted) {
@@ -174,11 +128,8 @@ describe('how one key stands to another', () => {
     expect(wrong).toEqual([]);
   });
 
-  /**
-   * The order is deliberate, because a key can answer to more than one
-   * name at once — in C major, A minor is the relative *and* sits at the
-   * same seat. The first match is what a musician would say.
-   */
+  // A key can fit several names at once (in C major, A minor is relative and
+  // shares the seat); the first match is what a musician would say.
   it('prefers the name a musician would use when several fit', () => {
     for (const key of majorKeys) {
       expect(relationBetween(key, key), `${keyName(key)} against itself`).toBe('self');
@@ -202,11 +153,7 @@ describe('how one key stands to another', () => {
       .toBeGreaterThan(ALL_KEYS.length);
   });
 
-  /**
-   * And every relation the wheel can report has words to report it in.
-   * `none` is deliberately empty — it is the absence of a relation rather
-   * than one with a name — so it is the one entry allowed to be blank.
-   */
+  /** Every reportable relation has a label; `none` is the one allowed blank. */
   it('has a label for every relation it can name', () => {
     const named = new Set<Relation>(['none']);
     for (const [a, b] of pairs) named.add(relationBetween(a, b));

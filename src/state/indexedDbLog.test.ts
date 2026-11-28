@@ -8,19 +8,9 @@ import type { Log } from './persistence';
 import { createProgressStore, defaultAttemptLog } from './progressStore';
 import { attemptRow, type Attempt, type AttemptRow } from './schema';
 
-/**
- * The IndexedDB log, against a real IndexedDB.
- *
- * It was the one thing in the app with no test at all, for the ordinary
- * reason: jsdom implements no `indexedDB`, so the file could only be reached
- * by a mock of the thing it exists to wrap. `fake-indexeddb` is a complete
- * in-memory implementation of the specification, which means these are the
- * promises the real database keeps and not the promises a mock was written
- * to keep.
- *
- * This is also the only place in the app where a bug costs the user
- * something they cannot get back. Everything else regenerates.
- */
+// The IndexedDB log, against `fake-indexeddb` (a full in-memory
+// implementation) rather than a mock, since jsdom has no `indexedDB`. This is
+// the one store whose bugs cost the user data they cannot get back.
 
 /** A fresh factory per assertion: a new one has no databases in it. */
 beforeEach(() => { globalThis.indexedDB = new FakeFactory(); });
@@ -37,21 +27,17 @@ describe('an IndexedDB log', () => {
   });
 
   it('waits for the transaction to complete, not for the request to succeed', async () => {
-    // A put whose request succeeded can still be rolled back, and reporting
-    // success before the commit is how a lost record looks like a saved one.
-    // Watched through a listener of our own, because resolving on the
-    // request instead still reads back correctly here — the difference only
-    // shows in the order the two events happen.
+    // A put whose request succeeded can still be rolled back, so success must
+    // wait for the commit. Only the order of the two events shows the
+    // difference, hence our own listener.
     const real = FakeDatabase.prototype.transaction;
     const order: string[] = [];
     FakeDatabase.prototype.transaction = function transaction(
       this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>
     ) {
       const tx = real.apply(this, args);
-      // Registered before the implementation sets `oncomplete`, so this runs
-      // first and the resolution cannot be mistaken for the commit.
-      // The upgrade transaction that creates the store commits too, and is
-      // not the one under test.
+      // Registered before the implementation's `oncomplete`, so it runs first.
+      // The upgrade transaction that creates the store is not the one under test.
       if (tx.mode !== 'versionchange') {
         tx.addEventListener('complete', () => order.push('committed'));
       }
@@ -75,9 +61,8 @@ describe('an IndexedDB log', () => {
   });
 
   it('reads by the time answered, not by the key it is stored under', async () => {
-    // Ids are minted per attempt and sort nothing useful; the index is what
-    // makes "oldest first" true. Written so that key order and time order
-    // disagree, because they agree by accident in most fixtures.
+    // Ids sort nothing useful; the index makes "oldest first" true. Key order
+    // and time order disagree here on purpose.
     const log = indexedDbLog<TestRecord>();
     await log.append(record('zzz', 10));
     await log.append(record('aaa', 30));
@@ -86,9 +71,8 @@ describe('an IndexedDB log', () => {
   });
 
   it('stores an attempt once however many times it is appended', async () => {
-    // A double-tap, or React's strict-mode double effect. Keyed by the
-    // record's own id, so the second write replaces rather than inflating
-    // the user's history.
+    // A double-tap or strict-mode double effect: keyed by the record's id, so
+    // the second write replaces rather than duplicates.
     const log = indexedDbLog<TestRecord>();
     await log.append(record('a', 1, 'first'));
     await log.append(record('a', 1, 'second'));
@@ -127,11 +111,8 @@ describe('the database it opens', () => {
 });
 
 describe('an IndexedDB that will not open', () => {
-  /**
-   * Make the next `open` fail the way a locked-down browser fails it: a
-   * request that never succeeds and raises `error` instead. Later opens go
-   * through, which is what a one-off refusal looks like.
-   */
+  // Make the next `open` fail like a locked-down browser (raises `error`);
+  // later opens succeed, as after a one-off refusal.
   function failOnce(): void {
     const real = indexedDB.open.bind(indexedDB);
     let failed = false;
@@ -152,8 +133,7 @@ describe('an IndexedDB that will not open', () => {
   });
 
   it('does not cache a failed open, so a one-off stays a one-off', async () => {
-    // Caching the rejected promise would turn a transient refusal into a
-    // history that never comes back for the rest of the session.
+    // Caching the rejected promise would lose the history for the session.
     failOnce();
     const log = indexedDbLog<TestRecord>();
     await expect(log.count()).rejects.toThrow();
@@ -203,9 +183,6 @@ describe('a history kept in IndexedDB', () => {
   });
 
   it('survives the session that recorded it', async () => {
-    // The gap this whole file exists to close: everything above the Log
-    // interface had tests, and the one implementation that actually keeps a
-    // user's history had none.
     const first = createProgressStore(indexedDbLog<AttemptRow>());
     await first.getState().record(attempt('a', 2_000));
     await first.getState().record(attempt('b', 1_000));

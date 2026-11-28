@@ -7,16 +7,8 @@ import { intervalBetween, intervalName, qualityOf } from '../../theory/interval'
 import { midiOf, pitchName } from '../../theory/pitch';
 import type { PlayedNote } from '../types';
 
-/**
- * Generation and grading are pure, so this is where the exercise's claims
- * get checked — over a few thousand seeds rather than one, which is what
- * ADR 0002's reproducibility buys.
- *
- * Seeds run 0..N rather than being drawn, so a failure here reproduces
- * exactly. Nothing is snapshotted: the assertions are about the interval
- * being the one that was asked for, not about which one a seed happens to
- * produce.
- */
+// Generation and grading checked over a few thousand seeds (ADR 0002). Seeds
+// run 0..N so a failure reproduces; nothing is snapshotted.
 
 const SEEDS = 2000;
 
@@ -35,8 +27,7 @@ describe('interval item ids', () => {
   });
 
   it('collapses the unison, which sounds the same whichever way it is played', () => {
-    // Three separate histories for one skill, none of which could ever be
-    // told apart by the user, is the failure this avoids.
+    // One skill must not have three histories the user cannot tell apart.
     for (const direction of ALL_DIRECTIONS) {
       expect(intervalItemId(0, direction)).toBe('interval:unison');
     }
@@ -88,17 +79,13 @@ describe('generating an interval', () => {
     for (let seed = 0; seed < SEEDS; seed++) {
       const { pitches, semitones, direction } = generateInterval({ seed, settings: spec });
       const span = midiOf(pitches[1]) - midiOf(pitches[0]);
-      // `|| 0` for the same reason intervalBetween carries it: a descending
-      // unison measures -0, which is === 0 but not Object.is 0, and toBe
-      // uses the latter.
+      // `|| 0` because a descending unison measures -0, which toBe rejects.
       expect(span).toBe(direction === 'down' ? -semitones || 0 : semitones);
     }
   });
 
   it('spells the interval the way it is heard', () => {
-    // The point of spelling at all: C-D# and C-Eb are one sound and two
-    // intervals, and an exercise that printed an augmented second where the
-    // user heard a minor third would be teaching the wrong thing.
+    // C-D# and C-Eb sound alike; printing the wrong one teaches the wrong thing.
     const spec = settings({ semitones: ALL_SEMITONES, directions: ALL_DIRECTIONS });
     const expected = ['P1', 'm2', 'M2', 'm3', 'M3', 'P4', 'A4', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'];
     for (let seed = 0; seed < SEEDS; seed++) {
@@ -109,30 +96,10 @@ describe('generating an interval', () => {
   });
 
   it('does not tie a sounding note to one spelling, wished or not', () => {
-    /*
-      The reading difficulty of a question is partly its accidentals, and
-      the same sound written two ways is two different things to read: a
-      learner who only ever meets `F#` has not met `Gb`. So the spelling is
-      a coin the seed tosses, and **nothing pinned that it goes on being
-      tossed**.
-
-      Handed here from `aiming.test.ts` rather than bolted onto it. That
-      file asks whether aiming flattens a field, and it cannot see this
-      one: pinning the spelling whenever a wish is honoured leaves
-      `pitches` varying by register alone, so the field goes on varying
-      while a dimension inside it has stopped. Projecting the register out
-      — asking what a *given* sounding note is written as — is a claim
-      about spelling, which is why it lives where the spelling rules do.
-
-      **Asked of the first note only, which took a measurement to get
-      right.** Over both notes the claim is true and blunt: the second note
-      is spelled from the interval rather than from the coin, so a given
-      sounding note turns up spelled one way as a first note and another
-      way as a second, and the count stays healthy even when the coin is
-      pinned. Projected onto the first note — the one the coin actually
-      spells — pinning it takes 7 of 18 to 0, which is the whole of the
-      claim. Over both notes the same mutant only falls 14 to 7 and passes.
-    */
+    // A learner who only meets `F#` has not met `Gb`, so the seed must keep
+    // choosing the spelling, wish or not. Asked of the first note only: the
+    // second is spelled from the interval, so counting it would hide a pinned
+    // coin.
     const spec = settings({ semitones: ALL_SEMITONES, directions: ALL_DIRECTIONS });
     const spellingsByNote = (prefer?: string) => {
       const byMidi = new Map<number, Set<string>>();
@@ -147,8 +114,8 @@ describe('generating an interval', () => {
       return [...byMidi.values()].filter((names) => names.size > 1).length;
     };
 
-    // The control first: a generator that spelled everything one way would
-    // make the aimed half below true for the wrong reason.
+    // The control: a generator spelling everything one way would make the
+    // aimed half true for the wrong reason.
     expect(spellingsByNote(), 'no sounding note is ever written two ways')
       .toBeGreaterThan(0);
     expect(spellingsByNote('interval:m2:up'),
@@ -182,9 +149,8 @@ describe('generating an interval', () => {
   });
 
   it('places an octave even at the narrowest range, rather than refusing', () => {
-    // The narrowest window is exactly wide enough for the widest interval,
-    // which is the constraint that keeps `rngInt` from being handed a range
-    // running backwards.
+    // The narrowest window just fits the widest interval, so `rngInt` never
+    // gets a backwards range.
     const spec = settings({ window: WINDOW_CHOICES[0], semitones: [12], directions: ALL_DIRECTIONS });
     for (let seed = 0; seed < 200; seed++) {
       const exercise = generateInterval({ seed, settings: spec });
@@ -209,8 +175,7 @@ describe('generating an interval', () => {
     for (let seed = 0; seed < 100; seed++) {
       const { pitches } = generateInterval({ seed, settings: spec });
       expect(pitches[0]).toEqual(pitches[1]);
-      // An altered unison would have a direction of 0 and a non-zero
-      // semitone count; a true unison has neither.
+      // An altered unison would have direction 0 but non-zero semitones.
       const measured = intervalBetween(pitches[0], pitches[1]);
       expect(measured).toEqual({ number: 1, semitones: 0, direction: 0 });
       expect(qualityOf(measured)).toBe('perf');
@@ -286,9 +251,7 @@ describe('grading an interval', () => {
   });
 
   it('offers the mnemonic when the answer was wrong, and not when it was right', () => {
-    // Asked as a hint being there or not, not as one particular song: which
-    // two songs a question offers turns with its seed, so naming one here
-    // would pin the rotation rather than test the verdict.
+    // Whether a hint is there, not which song: the pair turns with the seed.
     const ex = exercise({ semitones: [5], directions: ['up'] });
     expect(gradeInterval(ex, { semitones: 4 }).feedback).toContain('Think of');
     expect(gradeInterval(ex, { semitones: 5 }).feedback).not.toContain('Think of');
@@ -330,8 +293,7 @@ describe('the interval settings schema', () => {
   });
 
   it('sorts and de-duplicates the interval pool', () => {
-    // The pool decides a musical choice, so its order must come from a rule
-    // rather than from whatever order it was last written in (ADR 0002).
+    // The pool decides a musical choice, so its order comes from a rule (ADR 0002).
     expect(coerce({ semitones: [7, 3, 7, 3] }).semitones).toEqual([3, 7]);
   });
 
@@ -361,8 +323,7 @@ describe('the interval settings schema', () => {
   });
 
   it('round-trips every field through its own control', () => {
-    // What the settings panel does, without the panel: a field has to be
-    // able to read back what it just wrote, or a control will not stick.
+    // A field must read back what it wrote, or a control will not stick.
     for (const field of intervalSettingsSchema.fields) {
       if (field.kind === 'choice') {
         for (const option of field.options) {
@@ -422,19 +383,9 @@ describe('presenting an interval', () => {
   });
 });
 
-/**
- * The question carries the choices it was asked against.
- *
- * The prompt used to draw its buttons from the live settings while the
- * answer was fixed at generation, so unticking the interval that happened
- * to be the answer left a question with no correct choice on screen — and
- * answering it recorded a wrong attempt against an item the learner was
- * never asked. ADR 0007: an outcome is a claim that the user was asked.
- *
- * Asserted here rather than only in the component, because the invariant
- * is the generator's: whatever a screen does with `choices`, the answer
- * has to be in it.
- */
+// A question carries the choices it was asked against, and they must contain
+// the answer; otherwise unticking a setting mid-question records an attempt
+// the learner was never asked (ADR 0007).
 describe('the choices a question was asked against', () => {
   it('always contain its own answer, across the settings space', () => {
     const pools: number[][] = [
@@ -453,49 +404,29 @@ describe('the choices a question was asked against', () => {
   });
 
   it('is the question\'s own record, not the settings\' array', () => {
-    /*
-      `choices` exists so a question carries what it was asked against,
-      which it does not do if it *is* the array the panel is editing.
-
-      Measured before this was a copy: `exercise.choices === settings.semitones`
-      was true, two exercises drawn from one settings object shared a single
-      array, and reversing one moved the other and the settings with it.
-      Nothing mutates it today and `readonly number[]` stops anything in
-      this repository starting, so the risk was never live — but "frozen at
-      generation" was true by convention rather than by the code, and the
-      fix this is part of was made because a convention was not enough.
-    */
+    // Frozen at generation by the code, not by convention: two exercises
+    // from one settings object must not share an array.
     const settings = intervalSettingsSchema.coerce({ presentation: 'read', semitones: [0, 12] });
     const first = generateInterval({ seed: 5, settings });
     const second = generateInterval({ seed: 6, settings });
 
     expect(first.choices).not.toBe((settings as { semitones: readonly number[] }).semitones);
     expect(first.choices).not.toBe(second.choices);
-    // And still the same pool, so independence was not bought by narrowing.
+    // Still the same pool, so independence was not bought by narrowing.
     expect(first.choices).toEqual([0, 12]);
   });
 
   it('is the pool the settings gave, not a wider or narrower one', () => {
-    /*
-      The control. "The answer is among the choices" is satisfied by a
-      `choices` holding every interval there is, which would reopen the
-      defect from the other side — a button for something the settings
-      switched off. Both halves or neither.
-    */
+    // The control: a `choices` holding every interval would also contain the
+    // answer, while offering buttons the settings switched off.
     const settings = intervalSettingsSchema.coerce({ presentation: 'read', semitones: [0, 12] });
     expect(generateInterval({ seed: 5, settings }).choices).toEqual([0, 12]);
   });
 });
 
-/**
- * Reading an interval off what someone played.
- *
- * The arithmetic is one line and the care is all in what it refuses. Every
- * case below where the answer is `null` is a case where the player has not
- * answered — and the thing this must never do is hand back a number for one
- * of those, because a number is graded, and a grade against an unanswered
- * question resets a streak the player never got to keep (ADR 0047).
- */
+// Reading an interval off what someone played. Every `null` below is an
+// unanswered take; a number would be graded and could cost a streak the
+// player never got to keep (ADR 0047).
 describe('the interval someone played', () => {
   const at = (frequencyHz: number | null, startSeconds = 0): PlayedNote => (
     { startSeconds, durationSeconds: 0.5, frequencyHz }
@@ -506,67 +437,25 @@ describe('the interval someone played', () => {
     expect(intervalPlayed([at(440), at(554.365, 1)])).toBe(4);
   });
 
-  /**
-   * Three notes are not an answer, where they used to be read as the first
-   * two of them.
-   *
-   * The case below this one pinned the consequence as a question. The user
-   * answered it from the outside, playing the hesitation a real instrument
-   * invites — a note, a pause, the same note again, then the second — and
-   * reported being told, in the same wording and the same tally as a clean
-   * miss, that they were wrong. Nothing said a third note had arrived.
-   *
-   * So the reading is refused rather than guessed. An arpeggio does not
-   * answer with the interval it opened on; nothing is scored, and the
-   * prompt says which way the take was unreadable.
-   */
+  // An arpeggio does not answer with the interval it opened on; the reading
+  // is refused rather than guessed.
   it('refuses a take with a third note rather than reading the first two', () => {
     expect(intervalPlayed([at(440), at(554.365, 1), at(659.255, 2)])).toBeNull();
   });
 
-  /**
-   * The hesitation this was written for, now answered.
-   *
-   * A learner plays the first note, is unsure of it, strikes it again, then
-   * plays the second. That used to read the first two attacks and answer
-   * *unison* — a confident wrong answer to a question they were halfway
-   * through answering correctly, costing the streak, and indistinguishable
-   * from a clean miss in wording, tally and tone.
-   *
-   * It is the boundary ADR 0047 was corrected about, approached from the
-   * other side: the test is *enough to grade* rather than *heard*, and
-   * enough wants unambiguous as well as sufficient. The difference from the
-   * silence case is that there no bit could separate a quiet room from an
-   * unreadable one, and here the count is present — so discarding it was a
-   * choice and refusing is the honest one.
-   *
-   * The case this replaced pinned the old behaviour as a question so that
-   * answering it would fail loudly rather than land green. It did.
-   */
+  // A re-struck first note must not read as a confident unison. ADR 0047: the
+  // test is enough to grade, which needs unambiguous as well as sufficient.
   it('refuses a re-struck note rather than calling it a unison', () => {
     expect(intervalPlayed([at(440), at(440, 1), at(554.365, 2)])).toBeNull();
   });
 
-  /**
-   * And a genuine unison is still answerable, which is what stops the case
-   * above being a rule that deletes an interval from the exercise.
-   *
-   * `INTERVAL_DEFAULTS` offers unison, so a learner can be asked for one and
-   * has to be able to play one — two attacks at the same pitch.
-   */
+  // A genuine unison must stay answerable, since `INTERVAL_DEFAULTS` offers one.
   it('still reads a unison played as two notes', () => {
     expect(intervalPlayed([at(440), at(440, 1)])).toBe(0);
   });
 
-  /**
-   * And the order read is the array's, not the clock's.
-   *
-   * `analyse` assembles notes in time order, so the two agree today and no
-   * caller is wrong. Written because the function takes a list and reads
-   * positions out of it: if a caller ever hands it notes gathered some other
-   * way, this is the assumption that breaks, and it breaks into a wrong
-   * answer rather than a refusal.
-   */
+  // `analyse` gives time order today, but a caller that did not would get a
+  // wrong answer rather than a refusal.
   it('reads the list in the order it was given', () => {
     const descending = [at(554.365, 1), at(440, 0)];
     expect(intervalPlayed(descending)).toBe(4);
@@ -575,8 +464,7 @@ describe('the interval someone played', () => {
   });
 
   it('is a distance, so playing it downwards answers the same interval', () => {
-    // The question asks about direction separately, and the buttons beside
-    // this path answer a distance; a sign here would be a second opinion.
+    // Direction is asked separately; a sign here would be a second opinion.
     expect(intervalPlayed([at(554.365), at(440, 1)])).toBe(4);
   });
 
@@ -591,25 +479,18 @@ describe('the interval someone played', () => {
   });
 
   it('does not fold a compound interval into the octave it fits inside', () => {
-    /*
-      Stated as its own case because the tempting version of this function
-      does fold, and folding would be wrong in the direction that teaches
-      the wrong thing: someone answering a major second by playing a major
-      ninth has played a different interval, and being told they were right
-      is worse than being told they were wrong.
-    */
+    // A major ninth answering a major second is a different interval, and
+    // being told it was right is worse than being told it was wrong.
     expect(intervalPlayed([at(440), at(987.767, 1)])).not.toBe(2);
   });
 
   it('is tolerant of an instrument that is not quite in tune', () => {
-    // Thirty cents sharp is audible and is still the same interval. A
-    // player tuning up to the app would be a worse app.
+    // Audibly sharp is still the same interval.
     expect(intervalPlayed([at(440), at(554.365 * 2 ** (0.3 / 12), 1)])).toBe(4);
   });
 
   it('steps over a note whose pitch could not be read', () => {
-    // A muted string or a fret buzz between the two real notes. Skipping it
-    // is what stops one scrape costing the answer.
+    // A muted string or fret buzz between the real notes must not cost the answer.
     expect(intervalPlayed([at(440), at(null, 0.5), at(554.365, 1)])).toBe(4);
   });
 
@@ -623,30 +504,15 @@ describe('the interval someone played', () => {
   });
 
   it('refuses a frequency that cannot be a pitch', () => {
-    // Defensive rather than observed: a detector returning zero would
-    // otherwise come back as `Infinity` semitones, which grades wrong
-    // rather than refusing, and a wrong answer is the one outcome an
-    // unanswered question must not produce.
+    // A zero frequency would otherwise give `Infinity` semitones, a wrong
+    // answer rather than a refusal.
     expect(intervalPlayed([at(0), at(440, 1)])).toBeNull();
     expect(intervalPlayed([at(440), at(0, 1)])).toBeNull();
   });
 });
 
-/**
- * The hint on a wrong answer, and the one direction it must not offer.
- *
- * A song works by handing the ear a contour it already knows, so one offered
- * for the opposite contour points at the thing being learned and points the
- * wrong way — worse than no hint, not merely less useful.
- *
- * **These cases outlived the fix they were written for, and changed with
- * it.** The first table rose throughout, so the honest answer for a falling
- * interval was silence, and a case pinned exactly that: *offers none when the
- * interval fell*. `songs.ts` has falling rows of its own now, so silence is
- * no longer the right answer — but the defect silence was guarding against
- * is still the thing to hold. The case asserts that, rather than the
- * stopgap: a falling tune, and never the rising one.
- */
+// The hint on a wrong answer. A song offered for the opposite contour points
+// the ear the wrong way, which is worse than no hint.
 describe('the tune a wrong answer suggests', () => {
   const wrongAnswerTo = (direction: IntervalDirection, semitones: number): string => {
     const settings = intervalSettingsSchema.coerce({
@@ -670,43 +536,23 @@ describe('the tune a wrong answer suggests', () => {
   });
 
   it('offers a falling tune when the interval fell, and never the rising one', () => {
-    // The defect: a learner who missed a descending major 6th was told to
-    // think of *My Bonnie*, which ascends.
+    // A learner who missed a descending major 6th must not be offered a rising tune.
     const feedback = wrongAnswerTo('down', 9);
     expect(feedback, 'a rising tune offered for a falling interval').not.toMatch(/My Bonnie/);
-    /*
-      That a tune was offered, not which one. Naming the song pinned the
-      order of the descending major 6th row: moving `Nobody Knows` behind two
-      other falling tunes — a change that breaks nothing, since all three
-      fall — failed this case, and failed it saying "no tune at all for a
-      falling interval" when there was one. A diagnostic that is wrong about
-      what happened costs more than the case was worth.
-
-      Which row the tune came from is `songs.test.ts`'s "never borrows a
-      rising tune", over every id rather than this one. Two claims, each
-      failing for its own reason.
-    */
+    // That a tune was offered, not which one; which row it came from is
+    // checked in `songs.test.ts`.
     expect(feedback, 'no tune at all for a falling interval').toMatch(/Think of /);
   });
 
   it('still names the interval and the pitches alongside the tune', () => {
-    // The hint is an addition to the explanation, never a replacement for it.
     const feedback = wrongAnswerTo('down', 9);
     expect(feedback, 'the interval was not named').toMatch(/Major 6th/);
-    /*
-      The pitch pair by its shape. This was `/to/`, which read as "the pitches
-      are joined by the word to" and was in fact satisfied by any `to`
-      anywhere in the sentence — it happens to work only because no song in
-      this row has one in its title. Dropping the separator *and* putting a
-      title with "to" in that row passes it, so the assertion stops testing
-      its claim on an edit to a table it is not about.
-    */
+    // By its shape, since a bare `/to/` would match any "to" in a song title.
     expect(feedback, 'the pitches that were played are not named')
       .toMatch(/[A-G][#b]?\d+ to [A-G][#b]?\d+/);
   });
 
   it('keeps it for a harmonic interval, which has no contour to contradict', () => {
-    // Both notes at once, so the rising row stands in for it.
     expect(namesFrom(wrongAnswerTo('harmonic', 9), 'interval:M6:up')).toBe(true);
   });
 });

@@ -5,26 +5,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { localStorageSlot, memoryLog, memorySlot } from './persistence';
 import { logContract, record } from './logContract';
 
-/**
- * The two storage interfaces, and the implementations that are meant to be
- * interchangeable with the real ones.
- *
- * Under jsdom, because the point of `localStorageSlot` is the guard around
- * every access: `localStorage` is a getter that throws rather than returning
- * null when a device has storage disabled, and an unguarded read in the first
- * render is an app that will not start for a minority of users. That claim
- * cannot be made against a stub of the interface — it has to be made against
- * a real `Storage` and against the ways a browser takes one away.
- */
+// The two storage interfaces and their in-memory stand-ins. Under jsdom
+// because `localStorage` is a getter that throws when storage is disabled,
+// and the guard has to be tested against a real `Storage`.
 
 const KEY = 'music-practice:test';
 
-/**
- * Replace the `localStorage` global for one assertion.
- *
- * Defined on the prototype as an accessor, so this restores the descriptor
- * rather than assigning over it.
- */
+/** Replace the `localStorage` global for one assertion, restoring its accessor afterwards. */
 function withLocalStorage(replacement: PropertyDescriptor, run: () => void): void {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
     ?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(globalThis), 'localStorage');
@@ -80,9 +67,8 @@ describe('a slot over localStorage', () => {
   });
 
   it('reads unparseable storage as absent rather than throwing at the first render', () => {
-    // Truncated by a browser reclaiming space, or hand-edited. The migration
-    // runner is what decides whether to overwrite it; this layer's job is
-    // only to not take the app down.
+    // Truncated or hand-edited. Whether to overwrite it is the migration
+    // runner's call; this layer only must not take the app down.
     localStorage.setItem(KEY, '{"v": 1, "data": {');
     expect(localStorageSlot(KEY).read()).toBeNull();
   });
@@ -105,9 +91,8 @@ describe('a slot over localStorage', () => {
   });
 
   it('still works where reading the global itself throws', () => {
-    // Cookies blocked: the property access raises a SecurityError rather
-    // than returning undefined, which is why the guard is a try and not a
-    // typeof check alone.
+    // Blocked cookies make the property access itself throw, so the guard is
+    // a try and not only a typeof check.
     withLocalStorage({ get() { throw new Error('access denied'); } }, () => {
       const slot = localStorageSlot<number>(KEY);
       expect(() => slot.write(1)).not.toThrow();
@@ -147,32 +132,10 @@ describe('a log in memory', () => {
   });
 });
 
-/**
- * `memoryLog` is two different things and the caller has to say which.
- *
- * As a test double it stands in for working storage: what is under test
- * is everything except the storage, so it claims to be durable and the
- * default suits the dozens of call sites that mean exactly that. As the
- * production fallback for a device that refuses IndexedDB it is
- * genuinely volatile, and a volatile log that claims durability is the
- * defect that shipped — every progress figure gone, the status still
- * `ready`, because nothing failed and `all()` honestly answered `[]`.
- *
- * **The default is the dangerous one, which is a deliberate trade and
- * therefore worth a guard rather than an argument.** Defaulting to
- * volatile would make forgetting the flag loud, at the cost of touching
- * every double in the suite; defaulting to durable keeps those quiet and
- * makes forgetting it silent *in production*, which is the only place it
- * costs anything. So the check is not on the default — it is that no
- * shipped module ever takes it.
- *
- * Derived from the filesystem rather than from a list, so the second
- * fallback somebody writes is covered without this file being touched.
- * That matters more than it looks: all three of this project's
- * silent-degradation defects were invisible precisely because nobody had
- * noticed the code path was a fallback, so a hand-written list of
- * fallbacks can only ever cover the ones already found.
- */
+// `memoryLog` defaults to durable, which suits test doubles but is wrong for
+// the production fallback when IndexedDB is refused, so no shipped module may
+// take the default. Shipped files are found from the filesystem, so a new
+// fallback is covered without editing this file.
 describe('the volatile log in production', () => {
   const shipped = () => {
     const root = join(process.cwd(), 'src');
@@ -190,12 +153,7 @@ describe('the volatile log in production', () => {
     return out;
   };
 
-  /**
-   * A *call*, not the declaration — which the first version of this
-   * counted, so `persistence.ts` exporting `memoryLog<T>` satisfied it
-   * and the guard below could have been scanning nothing at all. Found
-   * by a mutant that removed the only real caller and left this green.
-   */
+  // Matches a call, not the declaration, so the export alone cannot satisfy it.
   const CALL = /(?<!function\s)\bmemoryLog\s*<[^>]*>\s*\(/g;
 
   it('is constructed somewhere, or the check below scans nothing', () => {

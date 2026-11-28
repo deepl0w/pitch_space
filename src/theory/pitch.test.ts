@@ -5,8 +5,6 @@ import { CHORD_TYPES, chord, spellChord } from './chord';
 import { SCALE_TYPES, spellScale } from './scale';
 
 describe('accidental glyphs', () => {
-  // Regression: the glyphs were a table covering -2..+2, so anything spelled
-  // past a double accidental rendered as the literal string "undefined".
   it('names a triple accidental rather than saying undefined', () => {
     expect(pitchName(pitch(6, -3, 4), false)).toBe('Bbbb');
     expect(pitchName(pitch(3, 3, 4), false)).toBe('F###');
@@ -90,11 +88,8 @@ describe('parsePitch', () => {
     }
   });
 
-  // pitchName generates an accidental of any width, because a Cb diminished
-  // seventh contains a Bbbb and calling it "undefined" was the original defect.
-  // The parser has to accept the same grammar or the two stop being inverses,
-  // and a pitch written out by name cannot be read back on exactly the rare
-  // spellings that caused the trouble in the first place.
+  // pitchName writes accidentals of any width (a Cb diminished seventh holds a
+  // Bbbb), so the parser must accept the same grammar to stay its inverse.
   it('reads back anything pitchName can write', () => {
     for (let alter = -4; alter <= 4; alter++) {
       for (let letter = 0; letter < 7; letter++) {
@@ -131,13 +126,8 @@ describe('simplifySpelling', () => {
     expect(pitchName(simplifySpelling({ letter: 3, alter: 3, octave: 4 }))).toBe('G#4');
   });
 
-  /**
-   * The bug this pins reached the screen: a Cb diminished seventh contains a
-   * Bbbb, and VexFlow's key parser accepts at most a double accidental, so the
-   * staff refused to draw rather than respelling. Sweeping the catalogs is what
-   * finds it without a browser — the chord is legal, reachable from the shipped
-   * key list, and nothing in the engine was wrong.
-   */
+  // VexFlow accepts at most a double accidental, so a Cb diminished seventh's
+  // Bbbb must be respelled. Sweeping the catalogues finds this without a browser.
   it('makes every chord the catalogs can build engravable', () => {
     const offenders: string[] = [];
     let examined = 0;
@@ -154,11 +144,8 @@ describe('simplifySpelling', () => {
       }
     }
     expect(offenders).toEqual([]);
-    // What the sweep looked at, because an empty verdict is what both a clean
-    // catalogue and a `spellChord` that stopped spelling anything return.
-    // Thirty keys and twenty-four chord types reach 2970 pitches today; the
-    // floor is low enough to allow the catalogues to be trimmed and high
-    // enough to notice a loop that stopped running.
+    // Guards against an empty sweep, which a clean catalogue and a broken
+    // `spellChord` would both produce.
     expect(examined, 'the sweep examined no chord pitches at all')
       .toBeGreaterThan(1000);
   });
@@ -177,7 +164,6 @@ describe('simplifySpelling', () => {
       }
     }
     expect(offenders).toEqual([]);
-    // 4080 today, across thirty keys and twenty scale types.
     expect(examined, 'the sweep examined no scale pitches at all')
       .toBeGreaterThan(1000);
   });

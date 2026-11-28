@@ -3,42 +3,16 @@ import { itemLabel } from './itemLabel';
 import { EXERCISE_TYPES } from './registry';
 import type { ItemId } from './types';
 
-/**
- * The readout under "How this has gone" is the one place the app tells a
- * learner what they know, and it was printing the storage key: `interval:m3:up`,
- * `progression:major:ii`, `signature:-3`.
- *
- * The claim worth testing is not that any particular item reads a particular
- * way — the wording is a judgement and will be revised — but that **no item
- * the app can generate reaches the user as its id**. That stays true as item
- * kinds are added, which a list of examples would not.
- */
+// The claim is that no item the app can generate reaches the user as its
+// storage id; particular wordings are a judgement and may change.
 
-/**
- * Every item id the shipped exercises can actually produce.
- *
- * `widen` is false for the measurement below that has to know what the
- * defaults alone reach; everything else wants the whole ground.
- */
+/** Every item id the shipped exercises produce; `widen: false` keeps to the defaults. */
 function everyItem(widen = true): ItemId[] {
   const items = new Set<ItemId>();
   for (const type of EXERCISE_TYPES) {
     const { defaults } = type.settings;
-    /*
-      Across the settings that change which items are drawn, not only the
-      defaults: a kind only reachable at the widest setting, or with a
-      cadence asked for, is still a kind a user sees.
-
-      One object carrying every exercise's widening field, because each
-      exercise's `generate` reads the fields it declares and ignores the
-      rest. This used to spread `difficulty: 1` and `difficulty: 5`, which
-      was one shared ordinal every exercise read; when that field was
-      removed the three variants silently became three copies of
-      `defaults` and this sweep went on passing over a third of the
-      ground. Naming the fields is what stops that happening again — a
-      field that disappears takes its line with it rather than becoming an
-      ignored key.
-    */
+    // Widened past the defaults, since items only a configured user sees still
+    // need labels. Each exercise reads the fields it declares and ignores the rest.
     const NARROWEST = { maxAccidentals: 0, window: 6, grade: 1 };
     const WIDEST = {
       maxAccidentals: 7, window: 24, grade: 10,
@@ -59,23 +33,9 @@ function everyItem(widen = true): ItemId[] {
 
 describe('naming an item for the user', () => {
   it('sweeps well past what the default settings reach', () => {
-    /*
-      The guard the guard needed.
-
-      The sweep widens each exercise past its defaults so that items only
-      a configured user sees — a minor degree, a descending interval, a
-      key with seven flats — are labelled too. It used to widen by
-      spreading a shared `difficulty` ordinal, and when that field was
-      removed the three variants became three copies of `defaults`. Every
-      case below went on passing, over a third of the ground, because the
-      only thing checking the widening was that it produced every *kind*
-      of item — and the defaults alone already do that.
-
-      So the kinds guard cannot be the guard. This is: the widened sweep
-      must reach substantially more ids than the defaults, and 'twice' is
-      a floor well under the 37-to-106 it actually reaches, chosen so
-      tuning a default does not move it but a collapse does.
-    */
+    // The kinds check below cannot catch a widening that silently collapses to
+    // the defaults, since the defaults already reach every kind. 'Twice' is a
+    // loose floor, so tuning a default does not move it but a collapse does.
     const narrow = everyItem(false);
     const wide = everyItem(true);
     expect(narrow.length).toBeGreaterThan(0);
@@ -128,10 +88,8 @@ describe('naming an item for the user', () => {
   });
 
   it('shows an id it does not recognise rather than losing the row', () => {
-    // An item kind from a later release is still in this user's history.
-    // `chord:m7b5` stood here until the chord exercise shipped and made it
-    // a real id, which is the hazard with using a *planned* kind as the
-    // unknown example — these are kinds nothing is ever going to claim.
+    // An item kind from a later release may be in the user's history. These
+    // are ids nothing will ever claim, so they stay unknown.
     expect(itemLabel('tablature:fret-7')).toBe('tablature:fret-7');
     expect(itemLabel('chord:not-a-chord')).toBe('chord:not-a-chord');
     expect(itemLabel('scale:not-a-scale')).toBe('scale:not-a-scale');

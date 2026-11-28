@@ -12,13 +12,8 @@ import { deriveStreams, generatePassage, slotsOf, type Passage } from './passage
 import type { RhythmBar, RhythmEvent } from './rhythm';
 
 /**
- * What joining the three layers owes, beyond what each owes alone.
- *
- * Harmony, motifs and melody each have their own suite and none of it is
- * repeated here. These are the claims that only exist once they are
- * composed — and they are worth having because the only place the three
- * had ever met before this file was a path built by hand inside another
- * test, which supplies what it meant and so never makes the seam speak.
+ * What joining harmony, motifs and melody owes beyond what each layer
+ * owes alone; each layer's own claims live in its own suite.
  */
 
 const TS = timeSignature('4/4');
@@ -31,23 +26,13 @@ const base = {
 
 describe('a generated passage', () => {
   it('puts a note on every written attack and nowhere else', () => {
-    /*
-      The join. A rest is a written event and not an attack; a note tied
-      from the one before it is the same attack continuing. A line with
-      a note for either would have more notes than the rhythm has
-      sounds, and the error is invisible in each layer's own tests —
-      the rhythm is right, the melody is right, and they disagree about
-      how many notes there are.
-    */
+    // A rest is not an attack, and a tied note continues one. An extra note
+    // for either is invisible in each layer's own tests.
     let restsSeen = 0;
     for (let seed = 0; seed < 40; seed += 1) {
       const p = generatePassage(makeRng(seed), base);
-      /*
-        Derived here rather than from `slotsOf`, which is the function
-        that *built* the melody — comparing the two compares a thing to
-        itself. Caught by mutation: counting rests as attacks changed
-        both sides together and the assertion never moved.
-      */
+      // Derived here, not from `slotsOf`, which built the melody: comparing
+      // the two would compare a thing to itself.
       const attacks = p.bars
         .flatMap((bar) => bar.events)
         .filter((e) => !e.isRest && !e.tiedFromPrevious);
@@ -58,37 +43,15 @@ describe('a generated passage', () => {
       }
       restsSeen += p.bars.flatMap((bar) => bar.events).filter((e) => e.isRest).length;
     }
-    /*
-      Rests have to be there to be excluded, or the filter above is
-      agreeing with the melody about music that never tested it. 36 of
-      these 40 seeds write at least one; the one this replaces compared
-      `attacks.length` with `attacks.length + rests + 1`, which is true
-      whenever `rests` is not negative.
-    */
+    // Rests must be present to be excluded, or the filter is never tested.
     expect(restsSeen, 'no rest in forty passages, so nothing was excluded')
       .toBeGreaterThan(0);
   });
 
   it('leaves out a note tied from the one before it, which nothing generates', () => {
-    /*
-      **The other half of the join, and the generator cannot currently
-      exercise it.** `tiedFromPrevious` is written `false` at the only place
-      a `RhythmEvent` is constructed and is set true nowhere in the
-      repository, so no passage at any seed contains a tie. Removing the
-      clause from `slotsOf` leaves the whole suite green.
-
-      That makes it the same situation as `Aiming`'s empty middle in ADR
-      0032 — a branch with no members, which is a line the generator has
-      not crossed rather than a thing that cannot happen, the field and
-      `tiedToNext` being there for the rhythm writer that will. So the
-      clause is held against a stand-in rather than left to be verified by
-      music that does not exist, and the comment on `slotsOf` can go on
-      describing it as the off-by-one this join exists to get right.
-
-      Built by hand on purpose. A plan assembled here cannot drift with the
-      generator, which is the point: what is under test is `slotsOf`'s rule,
-      not today's rhythms.
-    */
+    // Nothing currently generates a tie (`tiedFromPrevious` is never set true),
+    // so `slotsOf`'s rule is held against a hand-built plan rather than left
+    // untested; compare `Aiming`'s empty middle in ADR 0032.
     const event = (startTick: number, over: Partial<RhythmEvent> = {}): RhythmEvent => ({
       startTick, durationTicks: 480, value: noteValue('q'), isRest: false,
       tiedFromPrevious: false, tiedToNext: false, ...over,
@@ -107,23 +70,15 @@ describe('a generated passage', () => {
     };
     const slots = slotsOf([bar]);
 
-    // Two sounds in four written events: one plain note, and one held
-    // across the tie. The rest is not a slot and neither is the
-    // continuation.
+    // Two sounds in four events: the rest and the tie continuation are not
+    // slots.
     expect(slots.map((slot) => slot.startTick)).toEqual([0, 960]);
   });
 
   it('keeps a restatement recognisable after the melody is fitted to it', () => {
-    /*
-      The motif plan promises a repeated label is the same rhythm. The
-      melody search runs afterwards and is free to relax a constraint,
-      so nothing checked that the promise survived it.
-
-      Asserted on the rhythm rather than the pitches: the shape is a
-      preference the harmony may overrule (ADR 0033), so two statements
-      of one idea need not share intervals — but they must share their
-      attacks, or the idea is not restated at all.
-    */
+    // A repeated label must keep its rhythm after the melody is fitted.
+    // Asserted on attacks, not pitches: the harmony may overrule the shape
+    // (ADR 0033).
     let restatements = 0;
     for (let seed = 0; seed < 40; seed += 1) {
       const p = generatePassage(makeRng(seed), base);
@@ -137,19 +92,13 @@ describe('a generated passage', () => {
         } else byLabel.set(baseOf(label), ticks);
       }
     }
-    /*
-      A form of four distinct labels would assert nothing here, and the
-      loop cannot tell the difference between "every restatement held" and
-      "there were none". Measured: these forty passages contain eighty
-      restated bars, every form being A A' B A''.
-    */
+    // Otherwise a form with no restatements would assert nothing.
     expect(restatements, 'no bar restated any other, so nothing was compared')
       .toBeGreaterThan(0);
   });
 
   it('stays inside the range it was given', () => {
-    // The one thing an exercise cares about most and no layer below owns:
-    // a line that leaves the staff is unreadable whatever else it is.
+    // A line that leaves the staff is unreadable, and no layer below owns this.
     for (let seed = 0; seed < 30; seed += 1) {
       const p = generatePassage(makeRng(seed), { ...base, range: [64, 76] });
       for (const note of p.melody) {
@@ -161,10 +110,8 @@ describe('a generated passage', () => {
   });
 
   it('reproduces exactly from a seed, in every key', () => {
-    // ADR 0005, asserted through the composition rather than through each
-    // layer: three streams derived from one seed is new machinery, and
-    // getting it wrong gives a passage that varies while every layer
-    // below it is deterministic.
+    // ADR 0005 through the composition: three streams derived from one seed
+    // is new machinery.
     for (const key of ALL_KEYS.slice(0, 8)) {
       const once = generatePassage(makeRng(7919), { ...base, key });
       const twice = generatePassage(makeRng(7919), { ...base, key });
@@ -173,13 +120,8 @@ describe('a generated passage', () => {
   });
 
   it('varies every layer with the seed, not just the one on top', () => {
-    /*
-      Each layer separately, which is the point. Checking only the melody
-      passed with the motif stream seeded from a constant — the rhythm
-      was identical in all twenty passages and the melody varied anyway,
-      because harmony still did. A frozen layer under a varying one is
-      invisible from the top.
-    */
+    // Each layer separately: a frozen layer under a varying one is invisible
+    // from the top.
     const melodies = new Set<string>();
     const rhythms = new Set<string>();
     const harmonies = new Set<string>();
@@ -195,46 +137,21 @@ describe('a generated passage', () => {
   });
 
   it('derives its three streams before drawing anything else', () => {
-    /*
-      The one break the other determinism guards cannot see. They look
-      for `Math.random`, for clock reads, and for a seed reproducing
-      within a run — and all of them stay green if a draw is inserted
-      into the parent stream above the derivations, which shifts all
-      three derived seeds at once and silently replaces every passage
-      the app has ever produced from every seed.
-
-      So each layer is rebuilt here from the stream it is supposed to
-      have been given, and compared against what the passage actually
-      contains. That pins where in the parent stream the three draws
-      happen and nothing else: every weight in every layer is free to
-      move, because both sides move with it. Only the position of the
-      derivations, or which stream reaches which layer, breaks this.
-
-      The first version pinned the three seeds `deriveStreams` returns,
-      and a draw inserted into `generatePassage` above the call
-      survived it — the test was checking the helper and the hazard is
-      in the caller. Worth remembering before trusting that shape
-      again.
-    */
+    // A draw inserted into the parent stream above the derivations would shift
+    // every derived seed and replace every passage ever produced, while the
+    // other determinism guards stay green. Each layer is rebuilt from its
+    // stream, so weights may move freely; only stream position and routing are
+    // pinned.
     const streams = deriveStreams(makeRng(7));
 
-    /*
-      Half one: where in the parent stream the three draws sit, and
-      which layer each belongs to. The rebuild below cannot see either
-      — it asks for the streams by name, so it permutes and shifts
-      along with any change inside `deriveStreams`. Permuting the three
-      survived it in testing, which is why this half is here.
-    */
+    // Half one: the position and assignment of the three draws, which the
+    // rebuild below cannot see because it asks for streams by name.
     expect([streams.harmonyRng.seed, streams.motifRng.seed, streams.melodyRng.seed]).toEqual([
       25135766, 133054345, 2097893166,
     ]);
 
-    /*
-      Half two: that `generatePassage` hands those streams out without
-      having spent any of the parent first. This is the half the seeds
-      above cannot see, because they are read from the helper and the
-      hazard is in the caller.
-    */
+    // Half two: `generatePassage` spends none of the parent stream before
+    // handing the streams out.
     const passage = generatePassage(makeRng(7), base);
 
     const harmony = generateHarmony(streams.harmonyRng, {
@@ -259,24 +176,9 @@ describe('a generated passage', () => {
   });
 
   it('hands each layer the options it was given for it', () => {
-    /*
-      `PassageOptions` says of `harmony` and `rhythm`: "Passed through;
-      everything optional there stays optional here." Nothing checked it.
-      Deleting `...options.harmony` from the call below leaves the whole
-      suite green, and so does deleting `...options.rhythm` — no test in
-      the repository passes either, so the only knobs an exercise has over
-      the vocabulary and the rhythm could be ignored in silence.
-
-      That is the shape of "turning diminished triads off did not turn them
-      off", one layer up: the exercise asks, the join drops it, and every
-      exercise built on this gets the defaults whatever its settings say.
-
-      Asserted the way the stream guard above is — rebuilt directly from
-      the same stream with the same options, so dropping the spread and
-      mangling it both fail — and each half carries a control that the
-      option changes the music at all, or the equality would be two
-      functions agreeing to ignore the same thing.
-    */
+    // `harmony` and `rhythm` options must be passed through to their layers.
+    // Checked by rebuilding from the same stream with the same options, with a
+    // control that each option changes the music at all.
     const withOptions = {
       ...base,
       harmony: { sevenths: true },
@@ -302,8 +204,7 @@ describe('a generated passage', () => {
       }).bars,
     );
 
-    // The controls. Each option has to make a difference on this seed, or
-    // the equalities above are satisfied by both sides ignoring it.
+    // The controls: each option must change the music on this seed.
     const plain = generatePassage(makeRng(11), base);
     expect(plain.harmony, 'sevenths changed nothing, so the first half proves nothing')
       .not.toEqual(passage.harmony);
@@ -323,21 +224,8 @@ describe('a generated passage', () => {
   });
 });
 
-/**
- * The join outside the one configuration it was written against.
- *
- * Every case above runs in C major, 4/4, four bars. That is the shape of
- * defect this repository keeps finding — a sweep holding a user-facing
- * choice at its default — and it is worse here than usual, because the
- * three layers are joined once and a key or a metre is exactly the sort of
- * thing one layer handles and another does not.
- *
- * Nothing was wrong. 1980 passages across thirty keys, eleven metres and
- * bar counts of two, four and eight satisfy every invariant the cases above
- * assert at one configuration. That is worth having as a result rather than
- * as an absence: the join was written in an afternoon and this says it was
- * written right.
- */
+// The join outside C major, 4/4, four bars: a key or metre is exactly what
+// one layer handles and another does not.
 describe('a passage in any key, metre and length', () => {
   const RANGE = [60, 81] as const;
 
@@ -373,7 +261,7 @@ describe('a passage in any key, metre and length', () => {
       }
     }
     expect(broken).toEqual([]);
-    // The sweep is the claim, so its size is part of it.
+    // The sweep's size is part of the claim.
     expect(ALL_KEYS.length * TIME_SIGNATURES.length).toBeGreaterThan(300);
   });
 
@@ -394,14 +282,8 @@ describe('a passage in any key, metre and length', () => {
   });
 
   it('refuses a single bar, because a progression is not one chord', () => {
-    /*
-      The only thing the sweep found, and it is correct behaviour rather
-      than a fault: `planPhrases` requires two bars and says so. It is
-      asserted here as well as in `harmony.test.ts` because the message a
-      caller meets comes through this join — `PassageOptions.bars` reads
-      like any positive integer will do, and the refusal is the only thing
-      that says otherwise.
-    */
+    // `planPhrases` requires two bars. Asserted through the join because
+    // `PassageOptions.bars` reads as though any positive integer will do.
     expect(() => generatePassage(makeRng(1), {
       ...base, bars: 1,
     })).toThrow(/at least two bars/);

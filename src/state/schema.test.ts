@@ -7,15 +7,8 @@ import {
 } from './schema';
 import { assertStepsCoverVersions, migrate, versioned } from './migrate';
 
-/**
- * The two coercions, which are the only things standing between a
- * hand-edited device and the rest of the app.
- *
- * They are deliberately unalike and the tests say so: a preference repairs
- * towards its default because losing one is cheaper than refusing to render,
- * and a recorded attempt throws because inventing a history is worse than
- * admitting to a gap in one.
- */
+// The two coercions, deliberately unalike: a preference repairs towards its
+// default, while a recorded attempt throws rather than invent history.
 
 const attempt: Attempt = {
   id: 'a1',
@@ -42,17 +35,14 @@ describe('coercing a settings document', () => {
   it('repairs anything at all into a usable document', () => {
     const rubbish = [undefined, null, 0, '', 'nonsense', [], true, () => {}];
     for (const value of rubbish) {
-      // Against `settingsDefaults()` rather than a document written out
-      // here: the claim is "rubbish repairs to the defaults", and spelling
-      // the defaults a second time makes every schema addition break this
-      // test for a reason that has nothing to do with what it asserts.
+      // Against `settingsDefaults()` so that a schema addition does not break
+      // this test for an unrelated reason.
       expect(coerceSettings(value)).toEqual(settingsDefaults());
     }
   });
 
   it('keeps settings belonging to exercise types this build does not have', () => {
-    // Dropping them would wipe a user's settings every time they opened an
-    // older release, which is the sort of loss nobody attributes correctly.
+    // Dropping them would wipe a user's settings whenever they opened an older release.
     const doc = coerceSettings({
       exercises: { 'interval-id': { difficulty: 4 }, 'not-yet-written': { x: 1 } },
       lastExercise: 'interval-id',
@@ -76,9 +66,7 @@ describe('coercing a settings document', () => {
   });
 
   it('hands back a document nobody else holds a reference to', () => {
-    // The returned exercises map used to be the module-level defaults'
-    // own object, so one caller editing it in place changed what every
-    // later first run was given.
+    // One caller editing the result in place must not change later first runs.
     const first = coerceSettings(null);
     first.exercises['interval-id'] = { difficulty: 5 };
     expect(coerceSettings(null).exercises).toEqual({});
@@ -97,21 +85,13 @@ describe('coercing a settings document', () => {
   });
 });
 
-/**
- * The audio correction, where the distinction ADR 0018 draws has to survive
- * a round trip through a device.
- *
- * Null means nobody measured; zero means somebody measured and got zero.
- * A reader that cannot tell them apart treats every uncalibrated setup as a
- * perfect one — and since calibration is offered rather than required, that
- * is most setups rather than an edge case.
- */
+// The audio correction (ADR 0018): null means nobody measured, zero means
+// measured as zero, and the distinction must survive a round trip.
 describe('the input-latency correction', () => {
   it('starts out not known, rather than at zero', () => {
     const audio = settingsDefaults().audio;
     expect(audio.inputLatencyMs).toBeNull();
     expect(audio.source).toBeNull();
-    // The assertion that fails if anyone ever "tidies" null to 0.
     expect(audio.inputLatencyMs).not.toBe(0);
   });
 
@@ -134,12 +114,8 @@ describe('the input-latency correction', () => {
     }
   });
 
-  /**
-   * All three fields are one fact in three parts. A latency with no
-   * provenance is not two thirds of a calibration — it is a number nobody
-   * can say the origin of, and keeping it would make a dragged slider
-   * indistinguishable from a measurement.
-   */
+  // The three fields are one fact: a latency with no provenance would make a
+  // dragged slider indistinguishable from a measurement.
   it('resets the whole correction when any part of it is unusable', () => {
     const broken: unknown[] = [
       { inputLatencyMs: 80 },
@@ -148,8 +124,7 @@ describe('the input-latency correction', () => {
       { inputLatencyMs: '80', source: 'measured' },
       { inputLatencyMs: Number.NaN, source: 'measured' },
       { inputLatencyMs: Number.POSITIVE_INFINITY, source: 'measured' },
-      // A negative correction would move a played note earlier than it was
-      // heard, which is not a latency.
+      // A negative correction would move a played note earlier than it was heard.
       { inputLatencyMs: -5, source: 'measured' },
       // Past what the estimator would ever return.
       { inputLatencyMs: 9000, source: 'measured' },
@@ -189,8 +164,7 @@ describe('upgrading settings from v1 to v2', () => {
     });
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    // Uncalibrated is what happened, not a default: there was nothing to
-    // calibrate with when these documents were written.
+    // Uncalibrated is what happened: there was nothing to calibrate with then.
     expect(out.value.audio).toEqual(UNCALIBRATED);
     expect(out.migrated).toBe(true);
   });
@@ -225,8 +199,6 @@ describe('coercing a recorded attempt', () => {
 
   it('refuses anything that is not an object at all', () => {
     for (const value of [undefined, null, 0, 'attempt', []]) {
-      // An array reaches the field checks and fails on the id; what matters
-      // is that none of these comes back as a readable record.
       expect(() => coerceAttempt(value)).toThrow();
     }
   });
@@ -267,9 +239,7 @@ describe('coercing a recorded attempt', () => {
   });
 
   it('keeps settings whatever shape they are, including absent', () => {
-    // They belong to the exercise type, which is the only thing that can
-    // read them; refusing a shape this file does not understand would make
-    // every exercise type a change to this file.
+    // Only the exercise type can read them, so this file must not judge their shape.
     expect(coerceAttempt(broken('settings', undefined)).settings).toBeUndefined();
     expect(coerceAttempt(broken('settings', 'whatever')).settings).toBe('whatever');
   });
@@ -293,25 +263,15 @@ describe('the stored row', () => {
   });
 
   it('lifts the key and the index out of the payload rather than beside it', () => {
-    // An index on `data.answeredAt` would need rebuilding by an upgrade
-    // transaction the first time the payload moved that field.
+    // An index on `data.answeredAt` would need an upgrade whenever the payload moved it.
     const row = attemptRow({ ...attempt, id: 'b2', answeredAt: 42 });
     expect(row.id).toBe('b2');
     expect(row.answeredAt).toBe(42);
   });
 
-  /**
-   * Raising the schema version and teaching the writer the new field are two
-   * edits, and between them this stamps the new version onto data that does
-   * not have it yet. Vite serves code that has not been type-checked, so the
-   * window is real and it was hit: rows went in marked v2 with no
-   * `presentation`.
-   *
-   * Such a row is refused on read, correctly — and it is already at the
-   * current version, so no later step will ever come back for it. It is the
-   * one unrecoverable shape in the whole store, and the cheapest place to
-   * make it unreachable is the moment before it is written.
-   */
+  // Bumping the version and teaching the writer the new field are two edits;
+  // a row stamped current but unreadable is never revisited by a later step,
+  // so it is refused before it is written.
   it('refuses to stamp the current version onto a row it could not read back', () => {
     const missing = { ...attempt } as Record<string, unknown>;
     delete missing.presentation;
@@ -335,8 +295,8 @@ describe('the stored row', () => {
 
 describe('the migration tables in this file', () => {
   it('cover every version short of the current one', () => {
-    // Asserted at import too; here so that a bump without a step fails as a
-    // test rather than as an app that will not start.
+    // Asserted at import too; here a bump without a step fails as a test, not
+    // as an app that will not start.
     expect(() => assertStepsCoverVersions('settings', SETTINGS_SCHEMA, SETTINGS_MIGRATIONS))
       .not.toThrow();
     expect(() => assertStepsCoverVersions('attempt', ATTEMPT_SCHEMA, ATTEMPT_MIGRATIONS))
@@ -345,12 +305,8 @@ describe('the migration tables in this file', () => {
 });
 
 describe('upgrading an attempt from v1 to v2', () => {
-  /**
-   * The first migration this app has ever run, over the one thing in it a
-   * user cannot get back. A migration that silently does nothing is worse
-   * than one that fails: the data is still there, every reader sees a field
-   * that was never filled, and nothing says so.
-   */
+  // A migration that silently does nothing is worse than one that fails:
+  // every reader sees a field that was never filled.
   const v1 = (over: Record<string, unknown> = {}) => ({
     id: 'old-1',
     exerciseType: 'interval-id',
@@ -375,8 +331,7 @@ describe('upgrading an attempt from v1 to v2', () => {
     const out = upgrade(v1());
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    // 'listen' is what happened, not a default: reading was not an option
-    // any exercise offered when these rows were written.
+    // 'listen' is what happened: no exercise offered reading when these rows were written.
     expect(out.value.presentation).toBe('listen');
     expect(out.migrated).toBe(true);
   });
@@ -405,11 +360,8 @@ describe('upgrading an attempt from v1 to v2', () => {
 });
 
 describe('the wish an attempt was aimed at', () => {
-  /*
-    Version 4. A question is generated from its seed, its settings and the
-    schedule's wish, so a row without the wish cannot rebuild what was asked;
-    and a wish absent from `items` is ADR 0037's declined wish, kept.
-  */
+  // A question is rebuilt from its seed, settings and the schedule's wish; a
+  // wish absent from `items` is ADR 0037's declined wish, kept.
   it('reads a version-3 row with no wish, which is what every one of them was', () => {
     const out = migrate<Attempt>(versioned(3, { ...attempt, askable: ['interval:m3:up'] }), {
       current: ATTEMPT_SCHEMA,

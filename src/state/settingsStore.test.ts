@@ -9,13 +9,7 @@ import {
   APPEARANCE_DEFAULTS, SETTINGS_DEFAULTS, SETTINGS_SCHEMA, UNCALIBRATED, type SettingsDoc,
 } from './schema';
 
-/**
- * The preferences store, over a slot a test owns.
- *
- * Hydration happens at construction rather than in an effect, which is what
- * makes the first paint right; that also makes it testable without a React
- * tree, so these are assertions about the store and not about a component.
- */
+// Hydration happens at construction, so the store is tested without React.
 
 type Stored = Versioned<unknown>;
 
@@ -44,9 +38,7 @@ describe('hydrating the settings store', () => {
   });
 
   it('writes nothing on a first run', () => {
-    // Writing defaults at startup would make a user who has configured
-    // nothing indistinguishable from one who has, and there is no way back
-    // from that.
+    // Writing defaults would make an unconfigured user look configured.
     const slot = countingSlot();
     createSettingsStore(slot);
     expect(slot.writes).toEqual([]);
@@ -68,8 +60,7 @@ describe('hydrating the settings store', () => {
   });
 
   it('starts fresh on a document that is not a document, and still persists', () => {
-    // Another app's key, or a truncated write. There is nothing here worth
-    // protecting, so the next preference the user sets is stored.
+    // Another app's key or a truncated write: nothing worth protecting.
     const slot = countingSlot({ nonsense: true } as unknown as Stored);
     const store = createSettingsStore(slot);
     expect(store.getState().doc).toEqual(SETTINGS_DEFAULTS);
@@ -124,8 +115,7 @@ describe('a document from a later release', () => {
   const future = versioned(SETTINGS_SCHEMA + 1, { exercises: { future: {} }, lastExercise: 'x' });
 
   it('is not read, and not overwritten either', () => {
-    // A downgrade, or the second tab during a deploy. The session runs on
-    // defaults; the account keeps what the newer release wrote.
+    // A downgrade or a second tab mid-deploy: run on defaults, keep the newer data.
     const slot = countingSlot(future);
     const store = createSettingsStore(slot);
     expect(store.getState().doc).toEqual(SETTINGS_DEFAULTS);
@@ -170,32 +160,16 @@ describe('resetting', () => {
   });
 });
 
-/**
- * A document with years on it, read the way the screen reads one.
- *
- * The migration cases in `schema.test.ts` stop at the document and the
- * coercion cases in `registry.test.ts` start from a blob. Between them is
- * the trip a returning user actually makes — storage, migration, the
- * document, then each exercise's own `coerce` — and **neither half was ever
- * checked against the other's output**, which is the same gap the rhythm
- * chain had.
- *
- * The fixture is what a real profile looks like rather than what a test
- * usually builds: written at version 1, carrying settings from builds that
- * had a grade dial, an exercise this release does not ship, and a
- * `lastExercise` pointing at it.
- */
+// The full trip a returning user makes: storage, migration, then each
+// exercise's `coerce`. The fixture is an aged version-1 profile.
 describe('a settings document with history in it', () => {
   /** The oldest schema this app has, with a user's accumulated choices in it. */
   const aged = versioned(1, {
     exercises: {
-      // 0027 removed the grade dial; a document written before that still
-      // has one, beside choices this build does understand.
+      // ADR 0027 removed the grade dial; older documents still carry it.
       'interval-id': { grade: 7, clef: 'bass', directions: ['up'] },
       'rhythm-id': { difficulty: 4, tempo: 132, bars: 2 },
-      // An exercise this release does not have. `coerceSettings` promises
-      // to keep it, because dropping it wipes the settings of anyone who
-      // runs an older build afterwards.
+      // Kept by `coerceSettings`, so a different build still finds its settings.
       'not-yet-written': { whatever: [1, 2, 3] },
     },
     lastExercise: 'not-yet-written',
@@ -216,13 +190,8 @@ describe('a settings document with history in it', () => {
   });
 
   it('gives every exercise something it can generate from', () => {
-    /*
-      The join, travelled rather than assumed. `PracticeScreen` reads
-      `doc.exercises[id]` and hands it straight to the definition's
-      `coerce`; this does the same and then generates, because settings
-      that coerce and cannot generate are settings that break the screen
-      rather than the store.
-    */
+    // As `PracticeScreen` does: coerce, then generate, since settings that
+    // coerce but cannot generate break the screen.
     const store = createSettingsStore(countingSlot(aged));
     const stored = store.getState().doc.exercises;
     for (const definition of EXERCISE_TYPES) {
@@ -234,26 +203,9 @@ describe('a settings document with history in it', () => {
   });
 
   it('does not delete a newer release\'s field when an older build writes', () => {
-    /*
-      The loss this trip was chased to find, and it does not happen where
-      it looks like it happens.
-
-      A field a newer release added survives hydration — `coerceSettings`
-      keeps the exercises map whole — and the exercise's own `coerce` then
-      drops it, correctly, because a closed valid shape is what `coerce` is
-      for. Nothing is lost yet: the raw blob is still in the document, and
-      `PracticeScreen` coerces on *read*.
-
-      It dies on the write. `setExerciseSettings` used to store the coerced
-      value in place of the stored one, so the first touch of a settings
-      panel in an older build deleted the field permanently — while an
-      unknown *exercise* beside it was kept, which is the same promise
-      honoured at one level and broken at the next. ADR 0038.
-
-      The fix is a merge and it is one line, which is the problem with it: a
-      spread whose left side looks already contained in its right is what a
-      tidy-up removes. This case is what makes that removal fail.
-    */
+    // `coerce` drops unknown fields, so `setExerciseSettings` must merge over
+    // the stored value rather than replace it (ADR 0038). The merge looks
+    // redundant, which is why this pins it.
     const slot = countingSlot(versioned(SETTINGS_SCHEMA, {
       exercises: {
         'interval-id': { clef: 'bass', octaveRange: [3, 6] },
@@ -276,19 +228,8 @@ describe('a settings document with history in it', () => {
   });
 
   it('lets the change the user just made win over what was stored', () => {
-    /*
-      The other direction of the same merge, and the case the first version
-      of the one above could not make.
-
-      It asserted that `clef` was still `bass` after the write — but the
-      stored blob said `bass` too, so the two sides of the merge agreed and
-      which one won was untestable. Reversing the spread passed. A merge has
-      a direction and only a value that differs can show it.
-
-      This is the live hazard, not a theoretical one: stale-wins means a
-      user changes a setting, the panel writes it, and the old value comes
-      straight back.
-    */
+    // The merge's direction: only a value that differs from the stored one can
+    // show which side wins.
     const slot = countingSlot(versioned(SETTINGS_SCHEMA, {
       exercises: { 'interval-id': { clef: 'bass', octaveRange: [3, 6] } },
       lastExercise: null,
@@ -309,12 +250,7 @@ describe('a settings document with history in it', () => {
   });
 
   it('carries the choices that outlived the build that wrote them', () => {
-    /*
-      The half that matters to the user: the obsolete keys are dropped and
-      the choices beside them are not. A document that arrives readable and
-      silently reset is the failure this whole trip is about, and it looks
-      identical to a document that arrived fine.
-    */
+    // Obsolete keys are dropped but the choices beside them survive.
     const store = createSettingsStore(countingSlot(aged));
     const stored = store.getState().doc.exercises;
 
@@ -334,27 +270,9 @@ describe('a settings document with history in it', () => {
   });
 });
 
-/**
- * The appearance a device keeps, field by field.
- *
- * **`diagram` arrived with no round-trip of its own, which is what main
- * asked me to look at.** The repair is a hand-written three-way check —
- * `'piano' || 'guitar' || 'none'` — and making it discard the value
- * entirely passed all 1539 cases: a reader who chose the keyboard would
- * have had it reset on every load, with nothing on screen to say so and
- * nothing red to find it.
- */
 describe('the appearance a device keeps', () => {
-  /**
-   * `Diagram`'s members, read from the union rather than listed again here.
-   *
-   * The repair names its three values by hand. A fourth added to the type
-   * would compile, be offered by the settings panel, and be thrown away on
-   * the next load by a check that had never heard of it — the repair and a
-   * second hand-written list agreeing with each other and both wrong. So
-   * the population comes from the type, and widening it fails here until
-   * the repair is widened too.
-   */
+  // Read from the `Diagram` union, so widening the type fails here until the
+  // hand-written repair is widened too.
   function diagramValues(): string[] {
     const source = readFileSync(join(process.cwd(), 'src', 'state', 'schema.ts'), 'utf8');
     const union = /export type Diagram =([^;]+);/.exec(source);
@@ -377,7 +295,6 @@ describe('the appearance a device keeps', () => {
   });
 
   it('takes the default where a document predates the field', () => {
-    // Every document written before this release, which is all of them.
     const { diagram: _absent, ...older } = APPEARANCE_DEFAULTS;
     expect(hydrate(older).diagram).toBe(APPEARANCE_DEFAULTS.diagram);
   });

@@ -30,10 +30,8 @@ const scale = (names: string[]): ScoreSpec => ({
 });
 
 /**
- * A dotted 64th is 157.5 ticks, which `ticksOf` refuses rather than rounding,
- * so this is a spec the engraver genuinely cannot lay out — and one a rhythm
- * generator could hand it by mistake, which is the case the error branch is
- * for.
+ * A dotted 64th is 157.5 ticks, which `ticksOf` refuses rather than
+ * rounding: a spec the engraver cannot lay out, for the error branch.
  */
 const unengravable: ScoreSpec = {
   notes: [{ pitches: [parsePitch('C4')], value: { base: '64', dots: 1 } }],
@@ -55,8 +53,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  // The root element outlives the container, so a case that set the theme
-  // and then failed would hand its attribute to every case after it.
+  // The root element outlives the container, so a failing case would leak
+  // its theme attribute.
   document.documentElement.removeAttribute('data-theme');
 });
 
@@ -85,8 +83,8 @@ describe('Score', () => {
   });
 
   it('never engraves narrower than the floor, however little room it is given', () => {
-    // Notation is redrawn at the measured width rather than scaled, so below
-    // some width it stops being readable instead of merely small.
+    // Notation is redrawn at the measured width, not scaled, so below some
+    // width it becomes unreadable.
     render(scale(['C4', 'D4']));
     act(() => resizeTo(hostNode(), 40));
     expect(svg()!.getAttribute('width')).toBe('320');
@@ -129,8 +127,8 @@ describe('Score when the engraver refuses', () => {
   });
 
   it('leaves no half-drawn staff behind', () => {
-    // drawScore appends its SVG and draws the stave before it reaches the note
-    // values, so a failure happens with a partial staff already on the page.
+    // The stave is drawn before note values are read, so a failure leaves a
+    // partial staff on the page.
     render(unengravable);
     act(() => resizeTo(hostNode(), 800));
     expect(hostNode().children).toHaveLength(0);
@@ -158,12 +156,8 @@ describe('Score cleanup', () => {
   });
 });
 
-/**
- * The ink is read from the stylesheet at draw time and handed to VexFlow,
- * because recolouring the output afterwards cannot reach a staff line — so a
- * theme change has to redraw rather than restyle. Whether the redraw happens
- * is the whole of what makes that approach work.
- */
+// Ink is read from the stylesheet at draw time and handed to VexFlow, since
+// restyling cannot reach a staff line; a theme change must redraw.
 describe('Score when the colour scheme changes', () => {
   it('redraws, rather than leaving ink from the old theme on the page', () => {
     render(scale(['C4', 'D4']));
@@ -173,8 +167,7 @@ describe('Score when the colour scheme changes', () => {
 
     act(() => setDarkScheme(true));
 
-    // A redraw replaces the host's children, so the old SVG is gone rather
-    // than restyled — which is the point, since restyling is what failed.
+    // A redraw replaces the SVG rather than restyling it.
     expect(hostNode().querySelectorAll('svg')).toHaveLength(1);
     expect(svg()).not.toBe(before);
     expect(noteheads()).toBe(2);
@@ -197,29 +190,15 @@ describe('Score when the colour scheme changes', () => {
     root = createRoot(container);
   });
 
-  /**
-   * The reader's own choice of Light or Dark, which is the other half of the
-   * palette and moves no media query at all.
-   *
-   * This stood as a todo whose comment said the behaviour was missing and
-   * wanted a MutationObserver written. It is not missing — `App` sets
-   * `data-theme` from `appearance.theme` and `Score` watches the attribute,
-   * filtered. Only the test was outstanding, and the stale comment was the
-   * more costly half: read as written it authorised a second observer beside
-   * the one already there.
-   *
-   * Both directions, because removing the attribute is how the reader goes
-   * back to following the device, and a redraw on the way in that does not
-   * happen on the way out leaves the chosen ink outliving the choice.
-   */
+  // The reader's explicit Light or Dark, set as `data-theme` by `App`. Both
+  // directions: removing it returns to the device theme and must redraw too.
   it('redraws when the reader sets the theme, and when they stop', async () => {
     render(scale(['C4', 'D4']));
     act(() => resizeTo(hostNode(), 800));
     const before = svg();
     expect(before).not.toBeNull();
 
-    // A MutationObserver delivers on a microtask, so the redraw lands after
-    // the attribute is set rather than during it.
+    // A MutationObserver delivers on a microtask.
     await act(async () => { document.documentElement.setAttribute('data-theme', 'dark'); });
 
     expect(hostNode().querySelectorAll('svg'), 'the old stave was left beside the new one')

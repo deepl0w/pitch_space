@@ -6,14 +6,7 @@ import { makeRng } from '../theory/rng';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 2654435761 % 0xffffffff);
 
-/**
- * The constraint sets a user can actually ask for.
- *
- * This swept ten grades, which was ten points on one line through a
- * space with four axes in it. The axes are what the caller sets now, so
- * the sweep takes their corners: nothing allowed, each thing on its own,
- * and everything at once.
- */
+/** The corners of the constraint space a user can ask for. */
 const CONSTRAINTS: Array<Partial<Parameters<typeof generateRhythm>[1]>> = [
   { allowRests: false, allowTuplets: false, syncopationsPerBar: 0 },
   { allowRests: true, allowTuplets: false, syncopationsPerBar: 0 },
@@ -43,16 +36,8 @@ describe('the cell library', () => {
     }
   });
 
-  /**
-   * What replaced "each grade is a superset of the one below".
-   *
-   * That invariant was free because the grades nested by construction,
-   * and it went with them. The partition by kind is the one that is left
-   * and the one the generator actually depends on: a meter's beat is
-   * simple or compound, `cellsOfKind` is asked for one of those, and a
-   * cell in neither bucket or in both would be a cell the selector can
-   * never place or can place wrongly.
-   */
+  // The generator depends on this partition: a cell in neither kind or both
+  // could never be placed, or be placed wrongly.
   it('splits cleanly into the two kinds of beat the meters need', () => {
     const simple = cellsOfKind('simple');
     const compound = cellsOfKind('compound');

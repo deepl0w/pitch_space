@@ -25,10 +25,8 @@ describe('the window a note may land in', () => {
     expect(toleranceFor(60 / 10)).toBeCloseTo(0.1, 10);
   });
 
-  // A quarter of a beat is the right window because it is exactly half the
-  // gap between adjacent eighth notes, and so the widest one that cannot put
-  // an attack within range of two of them at once. The ceiling only ever
-  // makes it narrower, so the property holds at every tempo.
+  // A quarter beat is half the gap between adjacent eighths, the widest window
+  // that cannot reach two of them at once. The ceiling only narrows it.
   it('is never wider than half the gap between adjacent eighths', () => {
     for (let bpm = 20; bpm <= 240; bpm += 1) {
       const beat = 60 / bpm;
@@ -55,14 +53,8 @@ describe('a performance that is simply right', () => {
   });
 });
 
-/**
- * The reason this is dynamic programming.
- *
- * Nearest neighbour would answer each of the eight written notes with
- * whichever attack was closest, and four attacks would answer eight notes —
- * a performance with half the notes missing reported as a performance with
- * none missing. The one-to-one constraint is the whole defence.
- */
+// Why this is dynamic programming: nearest neighbour would let four attacks
+// answer eight notes and report nothing missing.
 describe('one attack cannot answer two written notes', () => {
   it('reports four notes missing when only the downbeats were played', () => {
     const eighths = grid(8, 0.25);
@@ -106,9 +98,7 @@ describe('what went wrong, note by note', () => {
     expect(pairs(alignment)).toEqual(['0→0', '1→1', '2→3', '3→4', '4→5']);
   });
 
-  // A dropped note in the middle must not drag the rest of the phrase out of
-  // alignment with it. One deletion explains the whole tail; describing the
-  // tail as four badly-placed notes instead is the failure mode.
+  // One deletion should explain the whole tail, not four badly placed notes.
   it('re-aligns the tail behind a dropped note rather than smearing it', () => {
     const written = grid(9, beat);
     const played = written.filter((_, i) => i !== 3);
@@ -118,9 +108,7 @@ describe('what went wrong, note by note', () => {
     expect(alignment.matched.every((m) => m.errorSeconds === 0)).toBe(true);
   });
 
-  // The other side of the same decision. A single attack nowhere near the
-  // grid is still that note played badly, because one note played badly is a
-  // smaller claim than a note missing plus a different note added.
+  // One note played badly is a smaller claim than a miss plus a spare.
   it('keeps a lone wild attack as the note it was nearest, scoring it zero', () => {
     const written = grid(3, 1);
     const alignment = alignRhythm(written, [0, 1.7, 2], { beatSeconds: 1 });
@@ -131,10 +119,8 @@ describe('what went wrong, note by note', () => {
     expect(alignment.matched[1].errorSeconds).toBeCloseTo(0.7, 10);
   });
 
-  // …and the limit of that indulgence, which is two. Here the last two
-  // written notes could each be called badly played, or the third could be
-  // called missing and the last attack spare. The second explains the same
-  // two notes with one missing note and one stray, so it is the one reported.
+  // But not twice: two wild attacks are better explained as one missing note
+  // and one stray.
   it('stops indulging a wild attack once a second one would need the same excuse', () => {
     const alignment = alignRhythm([0, 1, 2, 3], [0, 1, 3, 3.9], { beatSeconds: 1 });
     expect(alignment.missed).toEqual([2]);
@@ -179,14 +165,12 @@ describe('lag and drift, which are different faults', () => {
     expect(rushing.matched[0].score).toBeCloseTo(dragging.matched[0].score, 12);
   });
 
-  // Drift is not lag: the first notes are right and the error accumulates.
-  // Every note still answers the note it was written as — the player is late,
-  // not playing different notes — so nothing is missed and nothing is spare.
+  // Drift is not lag: the error accumulates but every note still answers its
+  // own written note, so nothing is missed or spare.
   it('reports a drifting performance as one growing error, not as missed notes', () => {
     const beat = 0.5;
     const written = grid(8, beat);
-    // Each note 2% later into the phrase than the last: a player gradually
-    // slowing, which is the commonest way a performance comes apart.
+    // A player gradually slowing.
     const played = written.map((t, i) => t + 0.02 * i * i / 2);
     const alignment = alignRhythm(written, played, { beatSeconds: beat });
     expect(alignment.matched).toHaveLength(8);
@@ -196,8 +180,6 @@ describe('lag and drift, which are different faults', () => {
       expect(alignment.matched[i].errorSeconds)
         .toBeGreaterThan(alignment.matched[i - 1].errorSeconds);
     }
-    // And it stops scoring once the drift passes the window, rather than
-    // scoring a little for the rest of the phrase.
     expect(alignment.matched[0].score).toBe(1);
     expect(alignment.matched[7].score).toBe(0);
   });
@@ -226,9 +208,7 @@ describe('the score inside the window', () => {
     expect(at(5)).toBe(0);
   });
 
-  // Graded, not pass/fail: a note 99 ms late and a note 101 ms late were
-  // played the same way, and a score that jumps between them is reporting
-  // the threshold rather than the playing.
+  // Graded, not pass/fail, so the score does not jump at a threshold.
   it('falls off continuously rather than stepping at the edge', () => {
     const at = (t: number) =>
       alignRhythm(written, [t], { beatSeconds: 1, toleranceSeconds: 0.1 }).matched[0].score;
@@ -252,13 +232,8 @@ describe('the score inside the window', () => {
 });
 
 describe('the alignment is an alignment', () => {
-  /**
-   * The three invariants that make the report a correspondence rather than a
-   * pile of guesses, asserted over seeded performances rather than over the
-   * handful of cases anyone thinks to write by hand. Each written note is
-   * accounted for exactly once, each attack is accounted for exactly once,
-   * and the matches run in the same order through both lists.
-   */
+  // Each written note and each attack is accounted for exactly once, and the
+  // matches run in the same order through both lists, over seeded performances.
   it('accounts for every note exactly once, in order, whatever was played', () => {
     const rng = seeded(0x51d3);
     for (let trial = 0; trial < 300; trial++) {
@@ -344,13 +319,8 @@ describe('inputs that cannot be a performance', () => {
   });
 });
 
-/**
- * The two halves of the chain, joined. Everything above feeds the aligner
- * times someone typed; this feeds it times the detector found in a signal,
- * which is the only way to know the two agree about what a time is — the
- * detector reports the centre of a frame, and a half-frame disagreement
- * would pass every test above and fail every real performance.
- */
+// Fed with onsets the detector found rather than typed times, so a
+// half-frame disagreement about what a time is would fail here.
 describe('against onsets the detector actually found', () => {
   it('matches a played sequence to the grid it was synthesised from', () => {
     const beat = 60 / 120;

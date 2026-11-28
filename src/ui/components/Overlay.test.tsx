@@ -58,11 +58,8 @@ function Stacked() {
 
 describe('a layer over the screen', () => {
   it('closes only the layer on top when Escape is pressed', () => {
-    /*
-      The reference opens over a round and the cog can open settings over
-      that. Each layer listened on the window, so one key closed both and
-      dropped the learner past the page they were reading.
-    */
+    // Layers stack (reference, then settings over it), so one key must not
+    // close both.
     act(() => root.render(<Stacked />));
     expect(layers()).toEqual(['Reference', 'Settings']);
     escape();
@@ -127,31 +124,14 @@ describe('the reference, opened from an answer', () => {
     expect(open('cell:q')).toContain('4/4');
   });
 
-  /**
-   * The sixth route, which had no landing case while the other five did.
-   *
-   * A progression item carries its mode and numeral but no key, so
-   * `reference.ts` sends the page the mode's plainest key — `A_minor` for a
-   * minor progression. Nothing rendered that: the whole suite passed with
-   * `KeyChords` ignoring `focus` altogether, which puts every minor
-   * progression on C major. Right page, wrong mode, nothing on screen
-   * suggesting it — the same correct-looking failure the reference guards
-   * were written against, on the one route they did not reach.
-   *
-   * Both modes, because a case for the minor alone would pass against a page
-   * hard-wired to A minor, and that is the mirror of the defect.
-   */
+  // A progression item has no key, so `reference.ts` sends the mode's
+  // plainest key. Both modes, since a page hard-wired to A minor would pass
+  // the minor case alone.
   it('opens on the key a progression’s mode is plainest in', () => {
     expect(open('progression:minor:iv')).toContain('A_minor');
-    /*
-      Closed before the second, which is the only way the app reaches it:
-      `PracticeScreen` renders the overlay as `{lookingUp && ...}`, so
-      closing unmounts it and the next look-up is a fresh mount. Re-rendering
-      one mounted overlay at a new target leaves the page where it was —
-      `KeyChords` takes its key in a `useState` initialiser, which runs once —
-      and asserting against that would be asserting a transition no button
-      can produce.
-    */
+    // Closed before the second, as the app does: `KeyChords` takes its key in
+    // a `useState` initialiser, so re-targeting a mounted overlay is a
+    // transition no button can produce.
     act(() => root.render(null));
     expect(open('progression:major:V')).toContain('C_major');
   });
@@ -181,31 +161,9 @@ describe('the reference, opened from an answer', () => {
     expect(asked()).toEqual([]);
   });
 
-  /**
-   * The mark is a claim about one question, and the key picker outlives it.
-   *
-   * `KeyChords` recomputes `markedAt` from the current key on every render,
-   * so the numeral follows the picker. Opened from a question about A
-   * minor's `v` and switched to E minor, the page labelled B minor "the one
-   * asked" — a chord the question was never about. The harmonic case is the
-   * same fault arriving the other way: `progression:minor:V` marks nothing
-   * in A minor, correctly, because the natural-minor table has `v`; switch
-   * to C major and the mark appears on a chord in a key the learner was
-   * never asked about.
-   *
-   * Asserted against the page's own stated principle rather than a
-   * preference of this test's: marking the diatonic chord on a numeral's
-   * degree "would be a different chord claiming to be the one asked", which
-   * is precisely what a key change produces.
-   *
-   * Both directions, and what each one kills, measured rather than assumed:
-   * blanking the mark only when the *mode* changes passes the harmonic case
-   * and still carries `v` from A minor into E minor, so the first direction
-   * is what rules that out. The second is the edge the change's author named
-   * as unprobed, and it is a different symptom rather than a second witness
-   * to the first — a mark that materialises where there was none, against
-   * one that moves.
-   */
+  // The mark belongs to the question's key, not to whatever the picker
+  // shows: changing key must not move the mark to another chord, nor make
+  // one appear where the asked key had none.
   it('leaves the mark behind in the key the question was asked in', () => {
     const asked = () => [...container.querySelectorAll('.readout li')]
       .filter((li) => li.textContent?.includes('the one asked'))
@@ -215,8 +173,7 @@ describe('the reference, opened from an answer', () => {
         .find((l) => l.querySelector('span')?.textContent === 'Key');
       const select = field!.querySelector('select') as HTMLSelectElement;
       act(() => {
-        // React listens for the event, not the property, so set it the way
-        // the DOM would and let the change bubble.
+        // React listens for the event, not the property.
         Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!
           .set!.call(select, id);
         select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -224,8 +181,7 @@ describe('the reference, opened from an answer', () => {
     };
 
     open('progression:minor:v');
-    // The control: without this the case is satisfied by a page that never
-    // marks anything at all.
+    // The control: otherwise a page that never marks anything would pass.
     expect(asked(), 'the key the question was asked in marks nothing').toEqual(['v']);
     setKey('E_minor');
     expect(asked(), 'another key kept the mark, so a chord nobody asked about claims it')
@@ -239,30 +195,9 @@ describe('the reference, opened from an answer', () => {
       .toEqual([]);
   });
 
-  /**
-   * The seed is a starting position, not a preference the page keeps
-   * reasserting.
-   *
-   * What this kills, stated at the strength a mutant supports: dropping the
-   * latch so the seed reasserts itself puts the diagram back on the marked
-   * chord the moment the reader returns to the asked key, and the last
-   * assertion catches it.
-   *
-   * It does **not** hold the latch's own refinement — closing on the first
-   * render whether or not a mark matched, rather than only on a match — and
-   * reverting that passes this case. That is not a gap in the case: the
-   * refinement is unobservable, because `markedAt` is non-null only while
-   * the key is the one asked about and the table is triads, which is the
-   * mount state. Toggling to sevenths can lose a match and never gain one —
-   * checked across both modes and every palette setting, no numeral the
-   * exercise can ask about matches a sevenths table without matching the
-   * triads one. So a mark absent at mount is absent for ever, and the
-   * armed latch has nothing left to fire on.
-   *
-   * Needs an instrument chosen, because the control that shows which chord
-   * is on the diagram is not rendered while the diagram is off — which is
-   * why this went unheld when the seed was written.
-   */
+  // The seed is a starting position, not a preference reasserted on every
+  // return to the asked key. Needs an instrument chosen, since the chord
+  // control is hidden while the diagram is off.
   it('seeds the instrument once, and does not take the choice back', () => {
     const was = settingsStore.getState().doc.appearance.diagram;
     act(() => settingsStore.getState().setAppearance({ diagram: 'guitar' }));
@@ -273,8 +208,7 @@ describe('the reference, opened from an answer', () => {
       const set = (label: string, value: string) => {
         const select = field(label)!;
         act(() => {
-          // React listens for the event, not the property, so set it the way
-          // the DOM would and let the change bubble.
+          // React listens for the event, not the property.
           Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!
             .set!.call(select, value);
           select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -282,8 +216,7 @@ describe('the reference, opened from an answer', () => {
       };
 
       open('progression:major:V');
-      // The control: without the seed firing, every assertion below is
-      // satisfied by a page that never moved the diagram at all.
+      // The control: otherwise a page that never moved the diagram would pass.
       expect(field('Chord shown')?.value, 'the instrument did not start on the chord asked about')
         .toBe('4');
 

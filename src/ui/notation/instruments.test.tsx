@@ -35,9 +35,8 @@ describe('where notes fall on a keyboard', () => {
 
 describe('where notes fall on a guitar neck', () => {
   it('finds every position of every note, and nothing else', () => {
-    // Every scale, from a few roots: each position must be one of the
-    // scale's notes, and each note must appear on every string — twelve
-    // frets is an octave, so no pitch class can be missing from a string.
+    // Each position must be a scale note, and each note must appear on every
+    // string, since twelve frets is an octave.
     for (const type of SCALE_TYPES) {
       for (const root of ['C4', 'F#4', 'Bb3']) {
         const scale = spellScale(parsePitch(root), type);
@@ -99,11 +98,8 @@ describe('the drawing', () => {
   });
 
   it('tells an octave from a unison on the neck when it is drawing a distance', () => {
-    /*
-      By pitch class C4–C5 and C4–C4 are the same six dots, every one marked
-      as the root — so the intervals page drew a perfect octave exactly as it
-      drew a unison. Marking where the two notes sound tells them apart.
-    */
+    // By pitch class an octave and a unison are the same dots; marking where
+    // the notes sound tells them apart.
     const strong = () => [...container.querySelectorAll('.diagram-root, .diagram-note')]
       .map((g) => g.getAttribute('data-at'));
     const draw = (names: string[]) => {
@@ -115,14 +111,12 @@ describe('the drawing', () => {
     const octave = draw(['C4', 'C5']);
     const unison = draw(['C4', 'C4']);
     expect(octave).not.toEqual(unison);
-    // The positions not sounding are kept, dimmed: the map stays, with the
-    // distance on it.
+    // Non-sounding positions are kept, dimmed, so the map stays.
     expect(container.querySelectorAll('.diagram-dim').length).toBeGreaterThan(0);
   });
 
   it('says which note is off the neck, rather than drawing nothing marked', () => {
-    // C2 is below the low E. A unison there marked no dot at all and read as
-    // a diagram that failed; the page's octave picker reaches it.
+    // C2 is below the low E; a diagram with nothing marked reads as broken.
     act(() => root.render(
       <Fretboard pitches={p(['C2', 'C2'])} root={parsePitch('C2')} label="x" marking="sounding" />,
     ));
@@ -150,26 +144,9 @@ describe('the drawing', () => {
 });
 
 /**
- * Every interval the Intervals page can put on a neck, accounted for.
- *
- * **The population behind the example cases above.** Three examples show
- * the caption works; this asks whether it is reached everywhere it is
- * needed. About a third of what the pickers offer puts a sounding note
- * outside the board — E2 to the twelfth fret on the high E — so a diagram
- * with nothing strongly marked was never an extreme, it was a third of the
- * page's range.
- *
- * The invariant is exclusive-or and both halves earn their place. A note
- * neither marked nor named is the original defect: a diagram that reads as
- * broken. A note both marked and named is the opposite error — telling the
- * reader it is not on the neck while pointing at it — which is what a
- * caption keyed on something other than the dots would produce, and which a
- * one-sided check would pass. Main moved that key to "no reachable
- * position" for this reason, so the two now come from one place.
- *
- * Built from the pickers' own options rather than a list written here, so a
- * tonic or an octave added to `options.ts` is swept without anyone
- * remembering to widen this.
+ * Every interval the Intervals page can put on a neck: each sounding note is
+ * either marked or named as off the neck, never both and never neither.
+ * Built from the pickers' own options, so new tonics or octaves are swept.
  */
 describe('every interval the Intervals page can draw on a neck', () => {
   /** Its own root, unmounted after, so nothing outlives this file. */
@@ -190,23 +167,14 @@ describe('every interval the Intervals page can draw on a neck', () => {
       Array.from({ length: 13 }, (_, semitones) => ({ tonic, octave, direction, semitones })))));
 
   it('sweeps the whole of what the pickers offer', () => {
-    // A population that quietly shrank would let the case below pass by
-    // asking almost nothing, which is this file's own failure mode.
+    // A population that quietly shrank would let the case below ask almost nothing.
     expect(combinations.length, 'the pickers offer far fewer combinations than they did')
       .toBeGreaterThan(500);
   });
 
   it('either marks a sounding note or says it is not on the neck, never both and never neither', () => {
-    /*
-      One render per distinct pair rather than per combination: the board is
-      a pure function of the pitches handed to it, so two combinations
-      producing the same two pitches — C# and Db at one octave, a harmonic
-      and an ascending fifth — cannot disagree. Keyed on the names as well
-      as the midis, since the caption spells the note it names. 2808
-      combinations become 1800 renders, which is a smaller saving than it
-      sounds; this is still among the slowest cases in the suite, and the
-      reason it is worth that is in the heading above.
-    */
+    // One render per distinct pair: the board is a pure function of its
+    // pitches. Keyed on names too, since the caption spells the note.
     const distinct = new Map<string, { from: Pitch; pitches: Pitch[] }>();
     for (const { tonic, octave, direction, semitones } of combinations) {
       const from = { ...tonic, octave };

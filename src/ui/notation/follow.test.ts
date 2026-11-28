@@ -78,35 +78,16 @@ describe('what a played passage sounds on the stave', () => {
   });
 
   it('keeps moving on while the stave has places, and stops when it runs out', () => {
-    /*
-      The repeat rule firing twice running, which is the path where `last`
-      has to have advanced for the second one to look in the right place —
-      a single firing cannot tell a correct `last + 1` from a stale one.
-
-      And the same rule against a stave with nowhere left to go: three
-      strikes of one pitch on two notes lights the second twice rather than
-      running off the end. `notes[last + 1]` is undefined there, which the
-      `holds` guard answers rather than the index arithmetic.
-    */
+    // The repeat rule firing twice running (one firing cannot tell a stale
+    // `last` from an advanced one), then on a stave with nowhere left to go,
+    // where the `holds` guard rather than the index arithmetic stops it.
     expect(eventsOnStave([[60], [60], [60]], [[60], [60], [60]])).toEqual([0, 1, 2]);
     expect(eventsOnStave([[60], [60], [60]], [[60], [60]])).toEqual([0, 1, 1]);
   });
 
   it('goes forward when two places on the stave are equally near', () => {
-    /*
-      A stave that holds the same pitches twice — `I IV I`, which nothing
-      dedups — leaves two candidates equally far from the note just lit. The
-      rule said "nearest the last", which is silent about a tie, and the tie
-      fell backwards: the third chord lit the first one's place, so the light
-      jumped to a chord already played while that chord sounded.
-
-      Forward is the answer because the passage is going forward; a tie is
-      the one case where that is the only thing left to go on. Nothing else
-      in this file changes — every other case has a single nearest note, and
-      the whole suite is green either way, which is why the rule could sit
-      unexercised. Found by replacing the whole tie-break with "first match"
-      and watching 1594 tests pass.
-    */
+    // A stave holding the same pitches twice gives two equally near places.
+    // The tie goes forwards, because the passage does.
     const chord = [60, 64, 67];
     const fourth = [65, 69, 72];
     expect(eventsOnStave([chord, fourth, chord], [chord, fourth, chord]))
@@ -114,9 +95,8 @@ describe('what a played passage sounds on the stave', () => {
   });
 
   it('still takes the nearer place when one really is nearer', () => {
-    // The half the rule was written for, which forward-on-a-tie must not
-    // swallow: coming back down, the note just below is nearer than the
-    // same pitch an octave of stave away.
+    // Forward-on-a-tie must not swallow this: coming back down, the note just
+    // below is nearer than the same pitch further along the stave.
     expect(eventsOnStave([[60], [62], [60]], [[60], [62], [64], [65], [60]]))
       .toEqual([0, 1, 0]);
   });

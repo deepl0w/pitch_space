@@ -7,14 +7,9 @@ import { CHORD_TYPES, chordType, identifyChord } from '../../theory/chord';
 import { midiOf } from '../../theory/pitch';
 
 /**
- * What this exercise owes beyond the registry contract.
- *
- * Two claims carry it. The chord that sounds is the chord the buttons can
- * name — checked against `identifyChord`, the theory layer's own reader,
- * rather than against a restatement of how the chord was built. And the
- * bass question is a *separate* question: a listener who names the quality
- * and misses the bass has done most of it, and the exercise has to say so
- * rather than mark the whole thing wrong in silence.
+ * What this exercise owes beyond the registry contract: the sounded chord
+ * is what `identifyChord` reads back, and the bass is a separate question
+ * with its own credit.
  */
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
@@ -25,11 +20,8 @@ function settings(over: Partial<ChordSettings> = {}): ChordSettings {
 }
 
 /**
- * Whether the chord maps onto itself under transposition.
- *
- * True of the diminished seventh (every three semitones) and the
- * augmented triad (every four), which is why neither has one root that a
- * reader could prefer.
+ * Whether the chord maps onto itself under transposition (diminished
+ * seventh, augmented triad), so no one root is preferable.
  */
 function isSymmetric(type: { semitones: readonly number[] }): boolean {
   const pcs = new Set(type.semitones.map((s) => ((s % 12) + 12) % 12));
@@ -42,28 +34,9 @@ function isSymmetric(type: { semitones: readonly number[] }): boolean {
 
 describe('the chord a question is built from', () => {
   it('sounds as the quality it claims, read back by the theory layer', () => {
-    /*
-      Cross-validated rather than restated. Building the pitches and then
-      asserting they are the pitches you built proves nothing; handing
-      them to `identifyChord` asks a reader that knows nothing about how
-      they were made whether it agrees.
-
-      Second or better, not first, because a voicing genuinely can be
-      ambiguous — an inverted minor seventh and a major sixth are the
-      same four notes, and insisting on first place would be asserting a
-      tie-break nobody decided.
-
-      Except where the chord is *symmetric*, and that exception is
-      derived rather than listed. A diminished seventh maps onto itself
-      every three semitones, so its four inversions are four diminished
-      sevenths on four different roots and all four readings are equally
-      true; the augmented triad does the same every four. For those the
-      only honest claim is that the intended reading is in the list at
-      all — ranking it would be asserting a preference the music does
-      not have. Deriving the predicate rather than naming `dim7` and
-      `aug` means a symmetric chord added later is covered by the reason
-      instead of failing on the list.
-    */
+    // Read back by `identifyChord` rather than restated. First or second,
+    // since voicings can be genuinely ambiguous (inverted m7 and 6). Symmetric
+    // chords, derived rather than listed, need only appear in the readings.
     for (const seed of SEEDS) {
       const e = generateChord({ seed, settings: settings({ types: ALL, inversions: true }) });
       const readings = identifyChord(e.pitches);
@@ -79,9 +52,7 @@ describe('the chord a question is built from', () => {
   });
 
   it('has symmetric chords in the catalogue, or the exception above is idle', () => {
-    // The guard on the carve-out: if nothing were symmetric, the branch
-    // would never be taken and the looser claim would be dead code
-    // pretending to be a decision.
+    // Otherwise the symmetric branch could be dead code.
     const symmetric = CHORD_TYPES.filter(isSymmetric).map((t) => t.id);
     expect(symmetric).toContain('dim7');
     expect(symmetric).toContain('aug');
@@ -89,9 +60,8 @@ describe('the chord a question is built from', () => {
   });
 
   it('puts the tone the inversion names in the bass', () => {
-    // The whole content of the bass question. Asserted against the
-    // chord's own tones rather than a computed interval, so a change to
-    // how voicing spaces the upper notes cannot quietly move it.
+    // Asserted against the chord's own tones, so a change to voicing spacing
+    // cannot move it.
     for (const seed of SEEDS.slice(0, 120)) {
       const e = generateChord({ seed, settings: settings({ types: ALL, inversions: true }) });
       const lowest = e.pitches.reduce((a, b) => (midiOf(a) <= midiOf(b) ? a : b));
@@ -111,10 +81,7 @@ describe('the chord a question is built from', () => {
   });
 
   it('strikes a block chord together and an arpeggio apart', () => {
-    // The difference between the two settings, and the only thing that
-    // distinguishes them: a block chord with a roll is an arpeggio, and
-    // the question stops being "what is this chord" and becomes "what
-    // were those notes".
+    // A rolled block chord is an arpeggio, which asks a different question.
     const block = chordVoicesFor(generateChord({
       seed: 21, settings: settings({ types: ALL, sounding: 'block' }),
     }));
@@ -131,13 +98,8 @@ describe('the chord a question is built from', () => {
 
 describe('asking about the bass, or not', () => {
   it('keeps the quality and the quality-with-bass as different items', () => {
-    /*
-      `chord:dom7` and `chord:dom7:inv2` are different skills with
-      different curves, and folding them into one id would mean a
-      listener who has mastered the quality never sees the item settle.
-      Root position keeps the plain id, so turning the setting on does
-      not orphan the history already recorded against it.
-    */
+    // Different skills, different items. Root position keeps the plain id so
+    // enabling the setting does not orphan recorded history.
     expect(chordItemId('dom7', null)).toBe('chord:dom7');
     expect(chordItemId('dom7', 0)).toBe('chord:dom7');
     expect(chordItemId('dom7', 2)).toBe('chord:dom7:inv2');
@@ -157,8 +119,7 @@ describe('asking about the bass, or not', () => {
   });
 
   it('offers exactly the inversions the quality has', () => {
-    // A triad has three and a ninth chord has five, so a fixed list of
-    // buttons would offer a fourth inversion of a major triad.
+    // A fixed list would offer a fourth inversion of a triad.
     for (const type of CHORD_TYPES) {
       expect(inversionsOf(type).length, type.id).toBe(type.semitones.length);
       const e = generateChord({ seed: 5, settings: settings({ types: [type.id], inversions: true }) });
@@ -191,8 +152,7 @@ describe('what the answer says', () => {
   };
 
   it('names the bass in the symbol, not only in the words', () => {
-    // "Am" for a second-inversion A minor is the answer with the
-    // interesting half left out; `chordSymbol` writes "Am/E".
+    // `chordSymbol` writes "Am/E"; "Am" drops the half that was asked.
     const e = inverted();
     const feedback = gradeChord(e, { typeId: 'min', inversion: e.inversion }).feedback;
     expect(feedback).toContain('/');
@@ -214,8 +174,8 @@ describe('what the answer says', () => {
   });
 
   it('survives a response naming an inversion the chord does not have', () => {
-    // From a stored answer or a malformed one. Naming it "undefined"
-    // would be worse than not naming it.
+    // From a stored or malformed answer; "undefined" would be worse than
+    // nothing.
     const e = inverted();
     const r = gradeChord(e, { typeId: e.typeId, inversion: 99 });
     expect(r.feedback).not.toContain('undefined');

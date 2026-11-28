@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { assertStepsCoverVersions, migrate, versioned, type MigrationStep } from './migrate';
 
-/**
- * The migration path, tested at version 1 — when there is nothing real to
- * migrate yet.
- *
- * That is the point. The tables in `schema.ts` are empty because nothing has
- * shipped twice, so the runner is exercised against synthetic step tables
- * instead. By the time there is a real step to write, the thing it plugs
- * into will already have been shown to chain, to refuse a document from the
- * future, and to notice a gap in its own table.
- */
+// The migration runner, exercised against synthetic step tables because no
+// real migration has shipped yet.
 
 /** Steps that stamp what they did, so a chain's order is visible in the result. */
 const addField = (name: string): MigrationStep => (data) =>
@@ -20,8 +12,8 @@ const asIs = (data: unknown) => data as Record<string, unknown>;
 
 describe('migrating a stored document', () => {
   it('reports an absent document as absent rather than as broken', () => {
-    // The ordinary first run. A caller that cannot tell these apart either
-    // nags a new user about corruption or hides a real fault.
+    // A caller that cannot tell these apart either nags a new user about
+    // corruption or hides a real fault.
     for (const nothing of [null, undefined]) {
       expect(migrate(nothing, { current: 1, steps: [], validate: asIs }))
         .toEqual({ ok: false, reason: 'absent' });
@@ -70,16 +62,14 @@ describe('migrating a stored document', () => {
   });
 
   it('refuses a document written by a later release', () => {
-    // Reached by a downgrade or by two tabs on different deploys. Reading a
-    // field that has changed meaning and writing it back is how a user loses
-    // settings they can see in the other tab.
+    // Reached by a downgrade or two tabs on different deploys; writing back a
+    // field whose meaning changed loses settings.
     expect(migrate(versioned(5, {}), { current: 2, steps: [addField('a')], validate: asIs }))
       .toEqual({ ok: false, reason: 'from-the-future', found: 5 });
   });
 
   it('throws on a gap in its own table rather than resetting the user', () => {
-    // A packaging mistake, not user data going wrong, and it would otherwise
-    // present as settings quietly reverting to their defaults.
+    // A packaging mistake that would otherwise look like settings reverting.
     expect(() => migrate(versioned(1, {}), { current: 3, steps: [addField('a')], validate: asIs }))
       .toThrow(/No migration from schema version 2 to 3/);
   });

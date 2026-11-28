@@ -10,30 +10,10 @@ import { ALL_KEYS, keyId, keyName } from '../../theory/key';
 import { progressStore, type ProgressState } from '../../state/progressStore';
 import { settingsStore } from '../../state/settingsStore';
 
-/**
- * Changing which exercise is running, while one is on screen.
- *
- * The screen used to hold the round in state while `definition` followed the
- * route, so a change of type left the outgoing exercise's question in place
- * and ran the incoming exercise's code against it. That shipped as two
- * defects with one cause: four of the six ordered pairs threw — from
- * `KeyPrompt`, `DegreePrompt`, `intervalVoices` and `keyScoreSpec`, and with
- * no error boundary each took the whole page — while the session tally said
- * nothing at all and quietly counted two exercises' answers under one name.
- *
- * The loud half is why it was found and the silent half is why a crash-only
- * test is not enough. So the claim tested here is neither "it does not throw"
- * nor "those two fields reset", but the general one, which is the only one
- * that keeps being true as the screen grows:
- *
- *   **arriving at a type by switching is indistinguishable from arriving at
- *   it fresh.**
- *
- * State scoped to an exercise type must not outlive it. A later type that
- * adds state of its own is covered without this file being touched, which is
- * what the registry's "one import and one array entry" promise needs in order
- * to be true of the screen and not only of the registry.
- */
+// Changing which exercise is running while one is on screen. The claim is
+// general: arriving at a type by switching is indistinguishable from
+// arriving fresh, so state scoped to an exercise type must not outlive it,
+// including state a later type adds.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -44,20 +24,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 /** Silent, so a round can be started without an AudioContext. */
 const silent: AudioOut = { play: () => {}, stopAll: () => {} };
 
-/**
- * The route, as `App` holds it.
- *
- * The selector does not change the exercise by itself — it asks the router to,
- * and the new id comes back as a prop. Driving it the long way round is the
- * point: the defect lived in the gap between the prop changing and the state
- * not.
- */
+// The route, as `App` holds it. The selector asks the router to change the
+// exercise and the id comes back as a prop; the gap between the two is what
+// is under test.
 function Harness({ from, onRouter }: {
   from: string;
-  /** Hands the router's own setter out, so a test can change the route the
-   * way a menu link does rather than only the way the in-page selector
-   * does. In an effect rather than during render: writing to a prop while
-   * rendering is a mutation React is entitled to repeat or discard. */
+  // Hands out the router's setter so a test can navigate like a menu link.
+  // Called in an effect, since writing to a prop during render may be
+  // repeated or discarded.
   onRouter: (go: (id: string) => void) => void;
 }) {
   const [exerciseId, setExerciseId] = useState(from);
@@ -85,17 +59,9 @@ function mount(from: string) {
     switcher,
     text: () => container.textContent ?? '',
     start: () => act(() => button('Start')?.click()),
-    /**
-     * Change the running exercise by whichever route the app actually
-     * offers for that pair.
-     *
-     * Within a family the in-page selector does it; across families there
-     * is no selector option, because the home screen is where you choose a
-     * family and a second full list here would be a duplicate navigation.
-     * Both end in the same place — `exerciseId` arriving as a new prop —
-     * which is the gap the defect lived in, so both are worth driving and
-     * neither is a weaker test than the other.
-     */
+    // Change the running exercise by whichever route the app offers for that
+    // pair: the in-page selector within a family, the router across families.
+    // Both end with `exerciseId` arriving as a new prop.
     switchTo: (id: string) => act(() => {
       const select = container.querySelector('select');
       const offered = select
@@ -107,32 +73,12 @@ function mount(from: string) {
         route.go?.(id);
       }
     }),
-    /**
-     * Answer whatever is on offer, so the tally exists to be carried.
-     *
-     * *How* to answer differs per prompt and this is a test about the screen
-     * rather than about any one of them, so press towards the only
-     * cross-exercise signal that something counted — the tally appearing.
-     * Options come last on every prompt, so reverse order reaches them before
-     * the control that would skip to a new round — **except that control
-     * itself**, which now sits at the very end of every prompt in a row of
-     * its own. It is excluded by name rather than by position, because
-     * position is exactly what moved: this case went red by skipping the
-     * question instead of answering it.
-     */
+    // Answer whatever is on offer, so the tally exists to be carried. Options
+    // come last, so pressing in reverse reaches them first; the skip control is
+    // excluded by name because it sits at the very end.
     answer: () => {
-      /*
-        The question's own controls, not the settings panel's.
-
-        This reversed every button in the container, which only reached
-        the answers first because the sidebar happened to come earlier in
-        the document. The sidebar now comes after the main column — so a
-        single column opens on the exercise's title rather than on its
-        controls — and reversing then clicked settings chips until the
-        loop gave up. Scoped instead of re-reversed, because which half of
-        the screen a control belongs to is the thing meant here, and
-        source order is not a property this should be reading at all.
-      */
+      // The question's own controls, not the settings panel's; scoped by region
+      // rather than relying on source order.
       const asked = container.querySelector('.practice-main') ?? container;
       const offered = [...asked.querySelectorAll('button')].reverse();
       for (const option of offered.filter((b) => !b.classList.contains('move-on'))) {
@@ -168,8 +114,8 @@ describe('switching exercise type with a round on screen', () => {
     switched.answer();
     switched.switchTo(to.id);
 
-    // The whole claim, in one comparison. It covers the round, the tally and
-    // anything a later exercise type adds, because it never names any of them.
+    // Covers the round, the tally and anything a later type adds, because it
+    // names none of them.
     expect(switched.text()).toBe(screen(to.id).text());
   });
 
@@ -181,36 +127,19 @@ describe('switching exercise type with a round on screen', () => {
 
     s.switchTo(to.id);
 
-    // A screen that threw leaves an empty container, which a `toContain` on
-    // the text alone would read as a pass.
+    // A screen that threw leaves an empty container, which a text check alone
+    // would pass.
     expect(s.container.querySelector('h1')).not.toBeNull();
-    // The heading names the *family*, so it does not distinguish two members
-    // of one. The lede carries the running definition's own description,
-    // which is the thing that has to have changed.
+    // The heading names the family, so the lede (the definition's own
+    // description) is what must change.
     expect(s.container.querySelector('.lede')?.textContent).toBe(to.description);
-    /*
-      And it arrived without throwing at all, rather than throwing into the
-      boundary.
-
-      Worth asserting separately, because the boundary now hides exactly the
-      failure this sweep was written for. Take the remount away and ten of
-      the twelve pairs still throw — they are simply caught, so the page is
-      no longer blank and every assertion above passes. Without this line the
-      sweep would stay green on a broken seam and only the comparison test
-      above would go red, which is a guard quietly testing the half that is
-      easy to reach.
-    */
+    // No throwing into the error boundary either, which would otherwise hide a
+    // broken seam from every assertion above.
     expect(s.text()).not.toContain('could not be shown');
   });
 });
 
-/**
- * Named separately from the sweep above, which would catch it anyway.
- *
- * This is the half that never threw, and the reason the sweep is written as a
- * comparison rather than as a crash check. Worth failing by name so a
- * regression reads as "the tally blended again" rather than as a diff.
- */
+/** Named separately so a regression reads as "the tally blended again". */
 describe('the session tally', () => {
   it("does not count one type's answers under another's name", () => {
     const [first, second] = EXERCISE_TYPES;
@@ -226,33 +155,17 @@ describe('the session tally', () => {
   });
 });
 
-/**
- * The readout is the one place the app tells a learner what they know, and
- * it was printing the storage key it keys that knowledge by.
- *
- * Asserted here rather than only over `itemLabel`, because the formatter
- * being correct and the screen calling it are two different claims and only
- * the second one is what the user sees.
- */
+// The readout must show item labels, not storage keys. Asserted through the
+// screen, since a correct formatter and the screen calling it are separate
+// claims.
 describe('the readout under an answered question', () => {
-  /*
-    Faked for the whole block, because one exercise answers on a timer and
-    the sweep is over all of them. Everything else here presses buttons and
-    does not notice; the progression prompt reads `Date.now()` for its
-    latency and gets a frozen clock, which it reports as an instant answer
-    and nothing in this file asserts.
-  */
+  // Fake timers for the whole block, since rhythm answers on a timer. The
+  // progression prompt sees a frozen clock, which nothing here asserts on.
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  /**
-   * Answer whatever prompt is on screen, however many taps it takes.
-   *
-   * The sweep above has its own one-tap version; this one has to cope with
-   * the progression prompt, where the answer is built a chord at a time and
-   * tapping a filled slot rewinds it. Picking options until a submit goes
-   * live is the one rule that fits both.
-   */
+  // Answer whatever prompt is on screen, however many taps it takes; the
+  // progression prompt builds its answer a chord at a time.
   function answerFully(container: HTMLElement): boolean {
     const live = (selector: string) =>
       [...container.querySelectorAll(selector)].find(
@@ -264,9 +177,7 @@ describe('the readout under an answered question', () => {
       const named = (text: string) => [...container.querySelectorAll('.actions button')]
         .find((b) => b.textContent === text) as HTMLButtonElement | undefined;
 
-      // A pad on screen means an attempt is already running: tap it, and
-      // let the window close on its own rather than looking for a submit
-      // that does not exist.
+      // A pad means an attempt is running: tap it and let the window close.
       const pad = container.querySelector('.tap-pad') as HTMLButtonElement | null;
       if (pad) {
         act(() => pad.click());
@@ -280,9 +191,8 @@ describe('the readout under an answered question', () => {
         : live('.choices button') ?? (perform && !perform.disabled ? perform : undefined);
 
       if (next === undefined) {
-        // Nothing live to press. Either the question is still sounding or
-        // a window is still open, and both end on a timer rather than on
-        // anything this driver can do.
+        // Nothing live to press: the question is sounding or a window is open,
+        // both of which end on a timer.
         act(() => { vi.advanceTimersByTime(30_000); });
         continue;
       }
@@ -290,23 +200,6 @@ describe('the readout under an answered question', () => {
     }
     return (container.textContent ?? '').includes('this session');
   }
-
-  /*
-    There is no exemption here any more, and that is the point of the
-    clock above.
-
-    Rhythm used to be excluded by name: its answer is a performance — a
-    count-in, taps against a clock, and a window that closes on a timer —
-    so no single press constitutes answering, and this driver only knew
-    how to press things. The comment that stood here said the exclusion
-    should go the day someone could drive it, and `vi.useFakeTimers()` is
-    that day. Nothing on screen waits on anything but `setTimeout`, so
-    advancing the clock is the whole of it.
-
-    Keeping every exercise in one sweep matters more than the one case it
-    covers: an exemption is a list, and a list is the thing that stops
-    being true quietly.
-  */
 
   it('names what was practised instead of showing its storage key', () => {
     for (const type of EXERCISE_TYPES) {
@@ -319,14 +212,12 @@ describe('the readout under an answered question', () => {
       const named = [...readout!.querySelectorAll('.primary')];
       expect(named.length, `${type.id} listed no items`).toBeGreaterThan(0);
       for (const item of named) {
-        // Every item id is colon-joined (see registry.test.ts), so a colon
-        // on screen is a slug that escaped.
+        // Item ids are colon-joined (see registry.test.ts), so a colon on screen is
+        // a slug that escaped.
         expect(item.textContent, `${type.id} readout shows a raw id`).not.toContain(':');
       }
 
-      // One card per thing practised. A progression repeats a chord more
-      // often than not, and the second card carries the same name and the
-      // same figures as the first under a duplicate React key.
+      // One card per thing practised, even when a progression repeats a chord.
       const labels = named.map((n) => n.textContent);
       expect(new Set(labels).size, `${type.id} readout repeats a card`)
         .toBe(labels.length);
@@ -334,14 +225,8 @@ describe('the readout under an answered question', () => {
   });
 
   it('opens the reference on an answered item over the question, and gives the question back', () => {
-    /*
-      The feature is a button; the claim worth testing is what it does not
-      cost. A route change unmounts this screen, and the round and the
-      session tally are its state — so a look-up that navigated would come
-      back to a new question and a count of zero, which is worse than no
-      button. Asked of every exercise, because each grades a different kind
-      of item and each opens a different page.
-    */
+    // A look-up that navigated would unmount the screen and lose the round and
+    // tally, so it must not.
     for (const type of EXERCISE_TYPES) {
       const s = screen(type.id);
       s.start();
@@ -365,19 +250,9 @@ describe('the readout under an answered question', () => {
   });
 
   it('opens the reference on the key the question was asked in', () => {
-    /*
-      The call site, which nothing reached. `referenceFor`'s second argument
-      is optional and `reference.test.ts` covers the map thoroughly — so
-      dropping `round.exercise.keyId` at the one place that supplies it
-      compiles clean and passes all 1500 cases, while every progression
-      look-up quietly opens on the mode's plainest key instead of the one the
-      learner just heard. Verified by doing exactly that before writing this.
-
-      Read from the question rather than from a fixture: the screen picks its
-      own seed, so the key it asked in is only knowable from what it drew.
-      The listening prompt names it in the sound box's note, which is also
-      the only place the learner is told.
-    */
+    // `referenceFor`'s key argument is optional, so dropping it here would
+    // compile and open on the mode's plainest key. Read from the question,
+    // since the screen picks its own seed.
     const s = screen('progression-id');
     s.start();
 
@@ -400,41 +275,16 @@ describe('the readout under an answered question', () => {
   });
 
   it('lists what was judged, not what was shown', () => {
-    /*
-      ADR 0024, which was accepted on 4 October and not built until the
-      sixth — so this is the guard that would have caught the gap, written
-      after it rather than with it.
-
-      The two lists differ, and ADR 0007 keeps them both on purpose. An
-      item in `exercise.items` and not in the result's outcomes is
-      contained-and-not-tested: degree identification *shows* a key and
-      grades only the degree, so a learner read "A♭ major — not recorded
-      yet" after every single attempt and could do nothing about it. The
-      readout is the one place the app tells someone what they know, and a
-      row that can never fill tells them something false.
-
-      Asserted as the relation rather than by naming degree-id, because
-      the symptom moved once already: 0024 was written about key
-      identification by ear, 0028 deleted that mode, and the decision
-      stayed unbuilt until the same shape surfaced somewhere else.
-    */
+    // ADR 0024: the readout lists only what was graded, not every item the
+    // exercise contained (ADR 0007 keeps both lists). Asserted as the relation
+    // across every exercise, not by naming degree-id.
     for (const type of EXERCISE_TYPES) {
       const s = screen(type.id);
       s.start();
       expect(answerFully(s.container), `${type.id} could not be answered`).toBe(true);
 
-      /*
-        Asserted through "not recorded yet" rather than by comparing two
-        lists, because that phrase is the symptom a learner actually
-        reads and it needs nothing from inside the component.
-
-        The reasoning: the readout now lists the attempt's outcomes, and
-        an outcome is by definition something that was just graded — so
-        the tally has a figure for every row. A row with no figure is
-        therefore a row listing something that was *not* judged, which is
-        exactly the state ADR 0024 removed. Under the old code degree
-        identification printed one every single time.
-      */
+      // Through "not recorded yet", the symptom a learner reads: every graded row
+      // has a figure, so a figureless row was never judged.
       const rows = [...s.container.querySelectorAll('.readout .items li')];
       expect(rows.length, `${type.id} listed nothing`).toBeGreaterThan(0);
       for (const row of rows) {
@@ -448,35 +298,9 @@ describe('the readout under an answered question', () => {
   });
 });
 
-/**
- * The question on screen and the controls beside it, disagreeing.
- *
- * `RoundView` is keyed on `definition.id`, so a settings change does not
- * invalidate the generated exercise: the control moves and the question
- * does not. It is a property rather than a list of fields — 104 of the 108
- * controls across the seven exercises leave a question on screen untouched,
- * the exception being a relabelling.
- *
- * **Pinned on Mode rather than on the clef it was found with**, because the
- * contradiction is structural there and needs nothing read off a glyph. A
- * listening question has no stave at all: that is the mode's defining
- * property, not one of its settings. So a stave drawn while the panel says
- * Listening is a disagreement no renderer behaviour could account for, and
- * the cold start beside it is the control — absence has to be what
- * Listening looks like, or the case is about something else.
- *
- * The clef version of this is gone rather than kept beside it: same
- * mechanism, same ruling resolves both, and the renderer claim its control
- * carried — that the four clefs draw differently — is asserted where it
- * belongs, on the adapter, in `toVexflow.test.ts`.
- *
- * **The resolution is a product decision and this does not take it.**
- * Regenerating on change and applying at the next question are both
- * defensible; what is not is a sidebar describing a question other than the
- * one in front of the learner. **If "apply next question" wins this is
- * rewritten rather than deleted** — the claim becomes that the panel marks
- * the change as pending.
- */
+// A settings change does not invalidate the question (`RoundView` is keyed
+// on `definition.id`). Pinned on Mode: a listening question has no stave by
+// definition. Regenerating versus "apply next question" is a product call.
 describe('changing the mode while a question is on screen', () => {
   /** A started round of intervals in one mode, with the stave given a width. */
   function roundIn(mode: string) {
@@ -492,8 +316,7 @@ describe('changing the mode while a question is on screen', () => {
     screen.container.querySelector('.score-host svg') !== null;
 
   it('is a mode that shows no stave, or the case below is about nothing', () => {
-    // The control, and it is the whole of what makes absence meaningful: a
-    // listening question withholds the notation until it is answered.
+    // Control: a listening question withholds notation until answered.
     expect(staveShowing(roundIn('Listening')),
       'a cold listening start drew a stave, so a stave proves nothing').toBe(false);
     expect(staveShowing(roundIn('Reading')),
@@ -501,17 +324,7 @@ describe('changing the mode while a question is on screen', () => {
   });
 
   it('shows no stave once the panel says the question is by ear', () => {
-    /*
-      Switch Reading to Listening with a question up and the stave stays
-      fully drawn — `.score-host svg` present while `presentation` reads
-      `listen`. Found by the user role; main's own probe had printed
-      `+stave` an hour earlier and read past what it meant in Listening.
-
-      Checked to fail by assertion rather than by throwing: run as a plain
-      `it` it reported "the stave outlived the mode that drew it". Fixed by
-      redrawing an unanswered question when the mode changes; the case is
-      a plain `it` now, and fails again if that is undone.
-    */
+    // Switching Reading to Listening with a question up must withdraw the stave.
     const screen = roundIn('Reading');
     act(() => { screen.button('Listening')?.click(); });
     const host = screen.container.querySelector('.score-host');
@@ -521,8 +334,8 @@ describe('changing the mode while a question is on screen', () => {
   });
 
   it('leaves an answered question where it is, for the learner to read', () => {
-    // Redrawing an unanswered question costs nothing; discarding one the
-    // learner has answered takes away the verdict they are reading.
+    // Redrawing an unanswered question costs nothing; discarding an answered
+    // one takes away the verdict the learner is reading.
     const screen = roundIn('Reading');
     expect(screen.answer()).toBe(true);
     const verdict = screen.container.querySelector('.verdict')?.textContent;
@@ -566,13 +379,8 @@ describe('narrowing the pool while a question is on screen', () => {
         const text = screen.container.textContent ?? '';
         return {
           answer: text.match(/(?:Yes — |No: that was )([A-Za-z0-9 ]+?)[,(]/)?.[1]?.trim(),
-          /*
-            The session line, not the per-item one. "N of M right" appears
-            once per item in the breakdown, so reading it gives whichever
-            item happens to be listed first — a count that went 1, 1, 2, 2,
-            3, 4, 5, 3 across eight rounds and would have made any
-            assertion about it nonsense.
-          */
+          // The session line, not the per-item "N of M right", which reads
+          // whichever item is listed first.
           recorded: Number(text.match(/(\d+) of (\d+) this session/)?.[2] ?? 0),
         };
       },
@@ -580,47 +388,15 @@ describe('narrowing the pool while a question is on screen', () => {
   }
 
   it('cannot be left with no right answer on screen', () => {
-    /*
-      **Inverted rather than deleted**, now that `IntervalExercise` carries
-      the choices it was drawn against.
-
-      It was written as `it.fails` on the claim that no attempt is recorded
-      for an unoffered answer, and the fix made it green-by-accident: no
-      round can go unanswerable any more, so the control — "at least one
-      round went unanswerable, or nothing above was asserted" — is what
-      fails, and `it.fails` accepts any failure. The case would have gone on
-      reporting as a known defect while testing nothing, and the recorded
-      message beside it is the only thing that would have said so.
-
-      So the walk and the control stay and the claim turns over: unticking
-      the answer mid-question leaves it on screen, and the attempt that
-      follows is the one the learner was actually asked. The storage half is
-      still what is asserted — no attempt against an item that was not
-      offered — because that is what costs a learner something whichever way
-      the stale-display question resolves.
-    */
+    // Unticking the answer mid-question leaves it on screen, and no attempt is
+    // stored against an item that was not offered.
     const screen = twoIntervalRound();
     let wouldHaveBeenUnanswerable = 0;
     let answered = 0;
 
-    /*
-      Eight rounds, then as many more as it takes to reach the state the
-      control is about, up to a bound.
-
-      The screen mints its own seed per round (`newSeed`, by design — that is
-      where nondeterminism is allowed to enter), so which of the two intervals
-      comes up is a coin. Eight rounds therefore left a one-in-256 chance that
-      Unison never came up, the control never fired, and the walk reported a
-      defect in whoever's commit happened to be passing through the shared
-      gate. That is not a flake to retry: it is a sweep whose population does
-      not reliably contain the case it exists to demonstrate.
-
-      Continuing until it does is the mechanism rather than a bigger number
-      hoped at — if the generator ever stopped producing Unison from a pool of
-      two, the bound trips and the failure says so, which is the honest
-      outcome and the one a larger fixed count would hide for another 256
-      runs.
-    */
+    // The screen mints its own seed, so Unison may not come up in eight rounds.
+    // Continue until the control state is reached, up to a bound that fails
+    // honestly if the generator stops producing it.
     const ENOUGH = 8;
     const BOUND = 48;
     for (
@@ -644,19 +420,12 @@ describe('narrowing the pool while a question is on screen', () => {
       screen.toggle('Unison');
     }
 
-    // Every round reached storage, counted once. Asserted over the whole
-    // walk rather than as an increment per round: the tally is cleared
-    // while a new question is up, so a per-round reading is of the gap
-    // rather than of the log.
+    // Counted over the whole walk: the tally is cleared while a new question is
+    // up, so a per-round reading measures the gap.
     expect(screen.verdict().recorded, 'the session counted a different number of attempts')
       .toBe(answered);
 
-    /*
-      The control, and it is the whole case. Unticking an interval the
-      question was not about proves nothing — the rounds that matter are the
-      ones where the answer *is* the interval that was switched off, which
-      is the state that used to leave one wrong button on screen.
-    */
+    // The control: only rounds whose answer is the unticked interval matter.
     expect(wouldHaveBeenUnanswerable,
       `no round in ${answered} had its own answer unticked, so none of them `
       + 'was the defect — from a pool of two that is the generator, not luck')
@@ -666,49 +435,25 @@ describe('narrowing the pool while a question is on screen', () => {
   });
 });
 
-/**
- * Every prompt renders the control that leaves the question.
- *
- * `moveOn` is a node the screen builds and the prompt places, and it is
- * **optional on `PromptProps`** — so a prompt that forgets to render it
- * compiles, draws, answers and tests green, and the learner simply has no
- * way past that exercise's question. Seven prompts were edited
- * mechanically to add it; one of them silently not rendering it is the
- * failure this is for.
- *
- * Driven per registered exercise rather than per file, so an eighth is
- * covered without this being touched — which is the point, since the
- * mechanical edit is exactly what a new exercise will copy.
- *
- * The screen's own copy before a round starts is a different control in a
- * different place (`.begin`, alone on the page), so this looks only at
- * what the prompt renders once a question exists.
- */
+// Every prompt renders the move-on control. `moveOn` is optional on
+// `PromptProps`, so a prompt that forgets it compiles and tests green while
+// stranding the learner. Driven per registered exercise.
 describe('the way past a question', () => {
   it.each(EXERCISE_TYPES.map((type) => type.id))('is on screen for %s', (id) => {
-    // `screen`, not `mount`: only the former registers for the `afterEach`
-    // that unmounts. Calling `mount` directly left seven roots alive per
-    // run, and React then scheduled work after jsdom had gone — four
-    // "window is not defined" errors that failed the gate once and did not
-    // reproduce in six runs afterwards. A leak that only sometimes lands.
+    // `screen`, not `mount`: only the former registers for the unmounting
+    // `afterEach`, and leaked roots cause intermittent "window is not defined".
     const screen = screenFor(id);
     expect(screen.button('Start'), `${id} offered no way to begin`).toBeDefined();
     act(() => { screen.button('Start')?.click(); });
 
     const moveOn = screen.container.querySelector('.move-on');
     expect(moveOn, `${id} renders no way past its question`).not.toBeNull();
-    // Inside the prompt's own actions rather than the screen's, which is
-    // what "the prompt decides where in the row it goes" means.
+    // Inside the prompt's own action row: the prompt decides where it goes.
     expect(moveOn?.closest('.actions'), `${id} puts it outside an action row`).not.toBeNull();
     expect(moveOn?.textContent?.trim(), `${id} labels it oddly`).toBe('Skip');
   });
 
-  /**
-   * And it says what it does: Skip before an answer, Next after one. The
-   * label is the whole difference between a control that abandons a
-   * question and one that accepts the next, and both go through the same
-   * node — so a prompt rendering a stale copy would show the wrong word.
-   */
+  /** Skip before an answer, Next after; a stale label would show the wrong word. */
   it('reads as Next once the question has been answered', () => {
     const screen = screenFor('interval-id');
     act(() => { screen.button('Start')?.click(); });
@@ -720,23 +465,9 @@ describe('the way past a question', () => {
   });
 });
 
-/**
- * Where the way out of the screen sits in the document, which is not the
- * same question as where it sits on the page.
- *
- * **The defect was an ordering one and the CSS hid it.** The control lived
- * inside the settings sidebar, which was fine while the sidebar came first;
- * moving the sidebar after the main column — so that one column opens on the
- * exercise rather than on its settings — put the way out below the whole
- * question on a phone. Reported from a phone, because at two columns the
- * grid puts it back in the sidebar's corner and nothing looks wrong.
- *
- * So this asserts document order and not position. Position is the
- * stylesheet's to decide and it legitimately differs by width; the document
- * is what Tab and a screen reader follow at every width, and it is the thing
- * that was wrong. A rule that moved the control visually while leaving it
- * last in the document would still have stranded both.
- */
+// The way out must come before the question in document order, which Tab
+// and screen readers follow at every width. Position is the stylesheet's
+// business and differs by width, so it is not what is asserted.
 describe('the way out of the practice screen', () => {
   it('comes before the question in the document', () => {
     const screen = screenFor('interval-id');
@@ -746,28 +477,20 @@ describe('the way out of the practice screen', () => {
     expect(back, 'no way out of the screen at all').not.toBeNull();
     expect(question, 'no question to come before').not.toBeNull();
 
-    // `FOLLOWING` is "later in the document than the node asked", which is
-    // the relation the grid is free to contradict visually and Tab is not.
+    // The grid may contradict document order visually; Tab may not.
     expect(back!.compareDocumentPosition(question!) & Node.DOCUMENT_POSITION_FOLLOWING,
       'the way out of the screen is reachable only after the whole question')
       .toBeTruthy();
   });
 });
 
-/**
- * The schedule steering the next question.
- *
- * Everything it needed was built and tested and nothing connected it, so
- * every question was a uniform draw however much history sat behind it.
- * Asked through the screen, because the claim is about what the learner is
- * asked, and `nextWish` being right and the screen asking it are two claims.
- */
+// The schedule steering the next question, asked through the screen since
+// `nextWish` being right and the screen asking it are separate claims.
 describe('the schedule choosing what is asked', () => {
   let saved: ProgressState;
   beforeEach(() => {
     saved = progressStore.getState();
-    // A loaded, empty history that stays loaded: the screen's own `load`
-    // would otherwise find no IndexedDB under jsdom and mark it unavailable.
+    // Stays loaded: the screen's own `load` finds no IndexedDB under jsdom.
     progressStore.setState({ status: 'ready', attempts: [], load: async () => {} });
   });
   afterEach(() => { progressStore.setState(saved, true); });
@@ -786,8 +509,8 @@ describe('the schedule choosing what is asked', () => {
   });
 
   it('rebuilds the exact question from what the attempt recorded', () => {
-    // ADR 0002's promise, one input wider: the seed and the settings no
-    // longer determine the question on their own once a wish is involved.
+    // ADR 0002, one input wider: with a wish, seed and settings alone no longer
+    // determine the question.
     const s = screen(interval.id);
     s.start();
     expect(s.answer()).toBe(true);
@@ -807,8 +530,8 @@ describe('the schedule choosing what is asked', () => {
   });
 
   it('does not steer while the history cannot be read', () => {
-    // Every item looks unseen then, and steering on that would walk a
-    // returning learner through the catalogue from the top.
+    // With history unavailable every item looks unseen, and steering on that
+    // would walk a returning learner through the catalogue from the top.
     progressStore.setState({ status: 'unavailable' });
     const s = screen(interval.id);
     s.start();
@@ -817,17 +540,11 @@ describe('the schedule choosing what is asked', () => {
   });
 });
 
-/**
- * The answer's stave following what the prompt plays.
- *
- * Through the screen and a real prompt, because the claim is the wiring:
- * the prompt plays through the audio it is handed and knows nothing of the
- * stave, so only the screen can join the two.
- */
+// The answer stave follows what the prompt plays. Only the screen joins the
+// prompt's audio to the stave, so this goes through both.
 describe('the answer stave, while an answer is replayed', () => {
   it('lights the notes the replay sounds, and nothing for a replay not on the stave', () => {
-    // Animation frames faked too, so the follow loop runs only when the
-    // test says and a stale one cannot slip between two assertions.
+    // Animation frames faked too, so the follow loop runs only when told.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
     try {
       let clock: number | null = null;
@@ -837,12 +554,8 @@ describe('the answer stave, while an answer is replayed', () => {
         stopAll: () => { clock = null; },
         playhead: () => clock,
       };
-      /*
-        Pinned to the defaults, which hold no unison. Earlier cases in this
-        file widen the stored pool, and a unison answered wrong replays
-        only the root — which is on the stave, so lighting it is right and
-        this case's second half would be asking for the wrong thing.
-      */
+      // Pinned to the defaults, which hold no unison: a wrong unison replays only
+      // the root, which would make the second half ask the wrong thing.
       const interval = EXERCISE_TYPES.find((t) => t.id === 'interval-id')!;
       settingsStore.getState().setExerciseSettings('interval-id', interval.settings.defaults);
       const container = document.createElement('div');
@@ -855,9 +568,8 @@ describe('the answer stave, while an answer is replayed', () => {
       act(() => named('Start')?.click());
 
       const choices = () => [...container.querySelectorAll('.choices button')] as HTMLButtonElement[];
-      // Answered wrong on purpose, drawing again until a round is: the case
-      // below needs a wrong answer's replay, and a guard whose second half
-      // runs only when the first chip happens to be wrong is half a guard.
+      // Draw until a round is answered wrong, since the case needs a wrong
+      // answer's replay.
       for (let tries = 0; tries < 40; tries += 1) {
         act(() => choices()[0].click());
         if (container.querySelector('.choices button.wrong')) break;

@@ -4,21 +4,9 @@ import {
   INTERVAL_DIRECTIONS, INTERVAL_SLUGS, intervalItemId,
 } from './interval-id/intervals';
 
-/**
- * The song table, held to what the exercises actually ask.
- *
- * **Written because the first draft got a key wrong and nothing would have
- * said so.** The tritone was keyed `interval:TT:up` from a guess at the slug;
- * the exercise writes `interval:tritone:up`. Every tritone question would
- * have carried no song at all — silently, since an empty hint is a
- * legitimate state and reads exactly like a cell with nothing in it. A key
- * that resolves to nothing is the same failure as a citation that resolves
- * to the wrong record: it passes every check that only looks at the table.
- *
- * So the ids here come from `intervalItemId`, the function the exercise
- * itself uses — not from a list typed beside it, which could share the
- * guess.
- */
+// The song table, held to what the exercises actually ask. Ids come from
+// `intervalItemId`, the exercise's own function, so they cannot share a
+// guessed slug with the table.
 
 /** Every interval item an exercise can ask, from the exercise's own code. */
 function askableIntervalItems(): string[] {
@@ -33,43 +21,29 @@ function askableIntervalItems(): string[] {
 
 describe('the song table', () => {
   it('keys nothing an exercise cannot ask', () => {
-    /*
-      The direction this catches is the drafting mistake: a key typed from
-      memory of the slug format. An unreachable key is dead weight at best
-      and, at worst, the only entry for a cell — sitting under a name no
-      question will ever look up.
-    */
+    // An unreachable key, typed from memory of the slug format, may be the
+    // only entry for a cell under a name no question looks up.
     const askable = new Set(askableIntervalItems());
     const stray = Object.keys(SONGS).filter((key) => !askable.has(key));
     expect(stray, 'keyed under an id no exercise writes').toEqual([]);
   });
 
   it('has a song for every interval an exercise can ask, in every direction', () => {
-    /*
-      Harmonic is included and resolves through the ascending row, so this
-      is asking the lookup rather than the table — which is what a learner
-      meets. A cell left empty on purpose would have to be argued for here,
-      and none is.
-    */
+    // Harmonic resolves through the ascending row, so this asks the lookup a
+    // learner meets rather than the table.
     const bare = askableIntervalItems().filter((item) => songsFor(item).length === 0);
     expect(bare, 'an interval a learner can miss with no song to point them at').toEqual([]);
   });
 
   it('is reaching enough ids to mean something', () => {
-    // Twelve intervals in three directions collapse to unison plus twelve
-    // times three. A walk that produced a handful would pass both cases above
-    // by checking almost nothing.
+    // A walk that produced a handful would let the cases above check almost nothing.
     expect(askableIntervalItems().length).toBe(1 + 12 * 3);
   });
 });
 
 describe('a descending interval', () => {
   it('never borrows a rising tune', () => {
-    /*
-      The defect this replaces, stated as its own case. A learner who missed
-      a descending major sixth was told to think of *My Bonnie*, which rises —
-      pointing their ear at the opposite contour. Up and down share no song.
-    */
+    // A rising tune for a descending interval points the ear at the opposite contour.
     for (let semitones = 1; semitones < INTERVAL_SLUGS.length; semitones += 1) {
       const up = new Set(songsFor(intervalItemId(semitones, 'up')).map((s) => s.title));
       const shared = songsFor(intervalItemId(semitones, 'down')).filter((s) => up.has(s.title));
@@ -108,11 +82,7 @@ describe('the hint', () => {
 
 describe('a song as written', () => {
   it('carries one pair of brackets, holding everything about it', () => {
-    /*
-      Titles that bracketed their own qualifier — "Star Wars (main title)" —
-      produced "Star Wars (main title) (John Williams)" once a composer was
-      added. A title with brackets in it is the thing to refuse.
-    */
+    // A bracketed title gains a second pair once its composer is appended.
     const bracketed = Object.values(SONGS).flat().filter((song) => /[()]/.test(song.title));
     expect(bracketed.map((song) => song.title)).toEqual([]);
   });
@@ -120,14 +90,8 @@ describe('a song as written', () => {
 
 describe('which songs a learner is offered', () => {
   it('can show every song in every row, so none is verified for nothing', () => {
-    /*
-      The hint took the first two, and three rows held a third — Summertime,
-      Auld Lang Syne, Sweet Caroline — that no question could ever show. Each
-      was checked against a published source and then sat unreachable, which
-      is worse than not having it: the table claims coverage the learner never
-      meets. Asked across every seed modulo the row length, which is every
-      window the rotation can produce.
-    */
+    // A verified song that no question can show claims coverage the learner
+    // never meets. Seeds up to the row length cover every rotation window.
     const unreachable: string[] = [];
     for (const [item, songs] of Object.entries(SONGS)) {
       const shown = new Set<string>();

@@ -6,22 +6,9 @@ import { Scales } from './Scales';
 import { appSynth } from '../sound';
 import { resizeTo } from '../../testing/resizeObserver';
 
-/**
- * The page's own map from a sounding event to a note on the stave.
- *
- * **The one part of staff-following that was not covered**, and the part
- * most likely to be wrong: the stave draws the scale ascending and the
- * descending play reverses an index against it, `length - 1 - i`. An
- * off-by-one there lights the wrong note on every falling scale, and looks
- * entirely plausible while doing it.
- *
- * Driven through the page rather than around it. `appSynth` is an exported
- * instance, so its `playhead` can be stubbed without touching the module —
- * main's point, and the reason this holds the screen's own map rather than
- * a second copy of the arithmetic. `play` and `stopAll` are stubbed to keep
- * the test silent; `usePlayer` still computes the real event times from
- * `schedule`, so what the hook reads is the app's timing and not a fixture.
- */
+// The page's map from a sounding event to a stave note. The descending play
+// reverses an index (`length - 1 - i`), where an off-by-one lights the wrong
+// note. Only `appSynth`'s playhead and output are stubbed, so timing is real.
 
 let root: Root;
 let container: HTMLDivElement;
@@ -75,7 +62,6 @@ const playheadAt = (seconds: number) => {
 
 describe('following a scale on the stave', () => {
   it('draws the scale it is going to light', () => {
-    // The population: every case below indexes into these notes.
     show();
     expect(noteCount(), 'the stave drew no notes to light').toBeGreaterThan(5);
   });
@@ -88,12 +74,8 @@ describe('following a scale on the stave', () => {
   });
 
   it('lights the stave from the right when the scale falls', () => {
-    /*
-      The reversal, which is the whole of this file. The first note heard
-      coming down is the top of the stave, not the bottom — the defect this
-      would catch is the identity map used for both directions, which lights
-      the tonic while the octave sounds.
-    */
+    // Coming down, the first note heard is the top of the stave; an identity
+    // map would light the tonic while the octave sounds.
     show();
     const last = noteCount() - 1;
     press('Play it descending');
@@ -106,8 +88,7 @@ describe('following a scale on the stave', () => {
     const last = noteCount() - 1;
     press('Play it descending');
 
-    // The gap between events is the player's own; stepping well past each
-    // one keeps this about the order rather than about the timing.
+    // Stepping well past each event keeps this about order, not timing.
     const walked = [0, 1, 2].map((event) => {
       playheadAt(0.01 + event * 0.62);
       return litIndex();

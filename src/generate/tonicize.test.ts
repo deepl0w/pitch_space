@@ -3,22 +3,9 @@ import { establishingCadence } from './tonicize';
 import { ALL_KEYS, keyId, keyPitchClasses } from '../theory/key';
 import { midiOf, pitchClass } from '../theory/pitch';
 
-/**
- * The one thing two exercises share about what a key *sounds* like.
- *
- * `degree-id` and `progression-id` both play this before asking a question
- * that only means something inside a tonality, and the file says why it is
- * shared rather than copied: how you establish a key is a musical claim, and
- * two exercises disagreeing about it would be two questions wearing one
- * name. Nothing checked the claim — the function was named in no test in the
- * suite, while being what tells a learner which key they are in.
- *
- * Asserted as properties over every key rather than as a progression,
- * deliberately. I–IV–V–I is a choice someone may retune to I–vi–ii–V–I
- * without breaking anything these exercises need; what they need is that the
- * ear lands on the tonic and that the mode is not left ambiguous, which is
- * what the prose claims and what these cases hold.
- */
+// The cadence `degree-id` and `progression-id` both play to establish a key.
+// Asserted as properties over every key rather than as a fixed progression,
+// so the progression can be retuned without breaking these.
 describe('the cadence that puts a key in the ear', () => {
   const cadence = (k: typeof ALL_KEYS[number]) => establishingCadence(k);
 
@@ -44,16 +31,9 @@ describe('the cadence that puts a key in the ear', () => {
     }
   });
 
-  /**
-   * The claim the file singles out: in minor the dominant is major, because
-   * the raised leading tone is most of what tells a listener the mode, and
-   * the modal minor `v` leaves it genuinely ambiguous.
-   *
-   * Stated as what the raising *is* rather than as a chord quality — a
-   * semitone below the tonic, and in minor a note the key's own scale does
-   * not contain. A cadence built on the natural minor passes a quality check
-   * on some other chord and fails this.
-   */
+  // In minor the dominant is major: the raised leading tone is what tells the
+  // listener the mode. Stated as a semitone below the tonic and, in minor, a
+  // note outside the key's own scale, so a natural-minor cadence fails it.
   it('sounds the leading tone, raised out of the scale where minor needs it', () => {
     for (const key of ALL_KEYS) {
       const lead = (pitchClass(key.tonic) + 11) % 12;
@@ -68,14 +48,8 @@ describe('the cadence that puts a key in the ear', () => {
     }
   });
 
-  /**
-   * Spelling, which is where this would fail quietly rather than audibly.
-   *
-   * G# minor's leading tone is F##, not G: both sound the same and only one
-   * is the seventh degree of the key. An enharmonic substitution keeps every
-   * pitch-class assertion above green and puts a letter on the stave that
-   * the key signature cannot account for.
-   */
+  // G# minor's leading tone is F##, not G. An enharmonic substitution would
+  // pass every pitch-class check above and still misspell the stave.
   it('spells the leading tone as the key’s own seventh degree', () => {
     for (const key of ALL_KEYS) {
       const lead = (pitchClass(key.tonic) + 11) % 12;

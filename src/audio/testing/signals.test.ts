@@ -6,15 +6,9 @@ import {
 } from './signals';
 
 /**
- * Period of a signal, measured by plain autocorrelation over many periods at
- * once.
- *
- * Deliberately not YIN: a fixture checked with the detector it exists to test
- * proves only that the two agree. Correlating at a lag of roughly fifty
- * periods and dividing the refined peak by fifty puts the interpolation error
- * fifty times further from the answer, which is what makes this precise
- * enough to catch the five-cent mistuning that whole-sample Karplus–Strong
- * would have.
+ * Period of a signal by plain autocorrelation over many periods, deliberately
+ * not YIN: a fixture checked with the detector it tests proves only agreement.
+ * Spanning many periods divides the interpolation error by their number.
  */
 function measuredFrequency(
   signal: Float32Array,
@@ -120,9 +114,8 @@ describe('a plucked string', () => {
   const A2 = 110;
 
   it('sounds at the pitch it was asked for, not at the nearest whole-sample delay', () => {
-    // 110 Hz at 44.1 kHz wants a 400.9-sample loop. A whole-sample delay line
-    // would round that and land about four cents out, which is the error this
-    // fixture must not hand to a detector test as if it were the truth.
+    // A whole-sample delay line would land a few cents out, an error this
+    // fixture must not hand to detector tests as the truth.
     for (const hz of [82.41, 110, 146.83, 220, 329.63, 440]) {
       const note = pluckedString({ frequencyHz: hz, seconds: 1, seed: 7 });
       expect(Math.abs(cents(measuredFrequency(note, hz), hz)), `${hz} Hz`).toBeLessThan(3);
@@ -139,10 +132,8 @@ describe('a plucked string', () => {
     expect(tail).toBeLessThan(head);
   });
 
-  // The property a sum of sines cannot have, and the one the tuner's ADR 0008
-  // says every real defect lived in: the timbre changes through the note, so
-  // the fundamental outlives its partials and a detector that leans on
-  // spectral energy reads the wrong octave as the note dies.
+  // What a sum of sines cannot do (the tuner's ADR 0008): the fundamental
+  // outlives its partials, so spectral-energy detectors misread the octave.
   it('loses its upper partials faster than its fundamental', () => {
     const note = pluckedString({ frequencyHz: A2, seconds: 3, seed: 13, decaySeconds: 3 });
     const relative = (offset: number, harmonic: number) =>
@@ -159,16 +150,14 @@ describe('a plucked string', () => {
     expect(late).toBeLessThan(early / 2);
   });
 
-  // An attack is the other thing a sine has not got. The pick transient never
-  // enters the loop, so unlike everything after it, it does not repeat: the
-  // first period of the signal does not predict the second.
+  // The pick transient never enters the loop, so the first period does not
+  // predict the second.
   it('begins with something aperiodic before it settles into a period', () => {
     const period = DEFAULT_SAMPLE_RATE / A2;
     const note = pluckedString({ frequencyHz: A2, seconds: 1, seed: 17 });
     const bare = pluckedString({ frequencyHz: A2, seconds: 1, seed: 17, pickNoise: 0 });
     expect(periodicity(note, 0, period)).toBeLessThan(0.95);
-    // The pick is what does it, not the loop settling: without the transient
-    // the first period already predicts the second nearly perfectly.
+    // The pick does it, not the loop settling.
     expect(periodicity(note, 0, period)).toBeLessThan(periodicity(bare, 0, period));
     expect(periodicity(note, 20000, period)).toBeGreaterThan(0.999);
   });
@@ -212,8 +201,7 @@ describe('the simple waveforms', () => {
     for (const k of [2, 3, 4, 5, 8]) {
       expect(mags[50 * k] / first).toBeCloseTo(1 / k, 2);
     }
-    // Aliasing would show as energy between the harmonics; a band-limited sum
-    // leaves those bins empty.
+    // Aliasing would show as energy between the harmonics.
     for (const k of [75, 125, 175]) expect(mags[k]).toBeLessThan(first / 1000);
   });
 
@@ -258,8 +246,7 @@ describe('putting signals together', () => {
     // Energy just before the second pluck is the first one's tail, not silence.
     const justBefore = rms(played.subarray(Math.round(0.28 * rate), Math.round(0.3 * rate)));
     expect(justBefore).toBeGreaterThan(0.01);
-    // Each attack is louder than the moment before it, which is what gives an
-    // onset detector something to find.
+    // Each attack is louder than the moment before, which gives onset detection something to find.
     for (const at of [0.3, 0.6]) {
       const before = rms(played.subarray(Math.round((at - 0.02) * rate), Math.round(at * rate)));
       const after = rms(played.subarray(Math.round(at * rate), Math.round((at + 0.02) * rate)));

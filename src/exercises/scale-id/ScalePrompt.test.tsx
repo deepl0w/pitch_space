@@ -10,16 +10,9 @@ import {
 import type { AudioIn, AudioOut, Heard, PlayedNote } from '../types';
 import { alwaysHears } from '../testing/audioIn';
 
-/**
- * Answering a scale by playing it, and specifically the outcomes that are
- * not answers.
- *
- * ADR 0047 is the whole of the care. A refused microphone, an absent device
- * and a take with no readable octave in it are not wrong answers: grading
- * any of them resets the item's streak and drags the card's reading, for a
- * question the learner never got to answer. So every case below that is not
- * a real reading asserts that **nothing was responded**.
- */
+// Answering a scale by playing it, and the outcomes that are not answers.
+// Per ADR 0047, a refused microphone, an absent device or an unreadable take
+// must not be graded, so each such case asserts nothing was responded.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -90,26 +83,17 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12];
 
 describe('answering a scale by playing it', () => {
   it('offers the control at all', () => {
-    // The guard on every case below: all of them pass against a prompt with
-    // no such button, by finding nothing and responding nothing.
+    // Guard: every case below would pass vacuously against a prompt without
+    // this button.
     render(exercise(), take());
     expect(playAnswer(), 'no control for answering by playing').toBeTruthy();
   });
 
-  /**
-   * The take is eight seconds long, and a disabled control that says only
-   * "Listening…" for eight seconds reads as broken.
-   *
-   * Found from outside: a reviewer watching it at five seconds concluded
-   * the control was stuck and nearly reported it. The cost of a missing
-   * progress indication is not the wait — it is the learner ceasing to
-   * believe the app is working.
-   */
+  /** An eight-second take behind a bare "Listening…" reads as broken. */
   it('says how much of the take is left while it listens', async () => {
     let resolve: (take: { heard: false; reason: 'unavailable' }) => void = () => {};
-    // Written out rather than built from the helper, because what this
-    // case needs is a take that has not finished yet — the one thing a
-    // double answering immediately cannot provide.
+    // Written out rather than built from the helper: this needs a take that
+    // has not finished yet.
     const pending = new Promise<Heard>((settle) => { resolve = settle; });
     const slow: AudioIn = { listen: () => pending, listenUntil: () => pending };
     render(exercise(), slow);

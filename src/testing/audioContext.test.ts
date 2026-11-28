@@ -3,26 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { installAudioContext, resetAudio } from './audioContext';
 
-/**
- * The fake answers everything the real one is asked for, or says it does not.
- *
- * **Written after a missing method hid a branch for as long as it existed.**
- * `Synth.scheduleNote` chooses per note between a recording and a synthesised
- * tone; the sampled half calls `createBufferSource`, the fake had no such
- * method, and so that half could not run under vitest at all. Nothing failed
- * — the branch was simply never entered — and `withinReach` passing its own
- * unit tests made the gap look like coverage.
- *
- * **That is a different fault from a fixture with a wrong value in it, and
- * harder to see.** A wrong value shows up as a wrong assertion. A *missing
- * capability* shows up as a path never taken, and there is nothing in the
- * test file to read: you cannot grep for a method that is not called. The
- * only thing that can notice it is a comparison against what the real
- * subject actually asks for, which is what this is.
- *
- * Derived from the source rather than from a list, so a method added to the
- * audio layer tomorrow is compared tomorrow.
- */
+// The fake must answer every method the real code calls: a missing method
+// shows up only as a path never taken, which no assertion reveals. Derived
+// from the source, so new calls are compared automatically.
 
 /** Every `context.<method>(` the shipped audio and UI code calls. */
 function methodsCalled(): string[] {
@@ -43,23 +26,14 @@ function methodsCalled(): string[] {
   return [...found].sort();
 }
 
-/**
- * What the fake knowingly does not answer.
- *
- * A named exception with a reason rather than a quiet omission, because the
- * omission is the defect this file is about. `createMediaStreamSource` is
- * the microphone's entry point, and nothing drives the microphone through
- * this fake yet — when something does, this is the first thing it needs, and
- * removing the line here is how it will find that out.
- */
+/** What the fake knowingly does not answer, each with a reason. */
 const NOT_ANSWERED: Record<string, string> = {
   createMediaStreamSource: 'no test drives a live microphone through this fake yet',
 };
 
 describe('the fake audio context', () => {
   it('is asked for something, or this compares two empty lists', () => {
-    // The population: a regex that stopped matching would otherwise make
-    // the case below pass by having nothing to compare.
+    // The population: a regex that stopped matching would compare two empty lists.
     expect(methodsCalled().length, 'no context calls found in the audio layer')
       .toBeGreaterThan(3);
   });
@@ -77,11 +51,7 @@ describe('the fake audio context', () => {
       .toEqual([]);
   });
 
-  /**
-   * And the excuses are for methods that are really missing. An exception
-   * left behind after the fake grew the method reads as a known gap that
-   * is no longer a gap, which is the same wrong map as the omission.
-   */
+  /** An excuse left behind after the fake grew the method is as wrong as an omission. */
   it('excuses only what it really does not answer', () => {
     resetAudio();
     installAudioContext();

@@ -5,13 +5,8 @@ import { EXERCISE_TYPES } from '../exercises/registry';
 import { widestSettings } from '../testing/settingsSpace';
 import type { ItemId } from '../exercises/types';
 
-/**
- * Every item an exercise can grade, from the exercises' own code at their
- * widest settings — not a list typed here, which could share a guess with
- * the map it is checking. The song table's tritone was keyed under a slug
- * no exercise writes, and nothing said so; this is the same check for the
- * other table keyed on item ids.
- */
+// Every item an exercise can grade, read from the exercises at their widest
+// settings rather than typed here, where it could share a guess with the map.
 function askable(): ItemId[] {
   const ids = new Set<ItemId>();
   for (const type of EXERCISE_TYPES) {
@@ -22,20 +17,13 @@ function askable(): ItemId[] {
 
 describe('the way from an answer to the reference', () => {
   it('reaches enough items to mean something', () => {
-    // Every interval, scale and chord type alone is well over a hundred; a
-    // walk that came back with a handful would pass the case below by
-    // checking almost nothing.
+    // A walk that came back with a handful would let the cases below check almost nothing.
     expect(askable().length).toBeGreaterThan(100);
   });
 
   it('has a page for everything an exercise can ask', () => {
-    /*
-      An item with no page shows no button, which is honest and is also
-      exactly how a gap would hide: nothing on screen is broken, the
-      button is simply never there. So the gap is a failing case rather
-      than a silence. None is excused today; one that should be has to be
-      argued for here, by name.
-    */
+    // An item with no page shows no button, so a gap hides silently. Any item
+    // excused from this has to be argued for here, by name.
     const bare = askable().filter((item) => referenceFor(item, undefined) === null);
     expect(bare, 'an item a learner can answer with no page to look it up on').toEqual([]);
   });
@@ -75,12 +63,8 @@ describe('the way from an answer to the reference', () => {
   });
 
   it('is handed a key every exercise asked in one actually used', () => {
-    /*
-      The second argument is only as good as the exercises filling it: an
-      exercise that asked in A♭ and left `keyId` off, or wrote one in the
-      other mode, sends the learner to C major with nothing on screen to
-      say so. Asked of what the generators produce, not of a fixture.
-    */
+    // An exercise that leaves `keyId` off, or gives one in the other mode,
+    // sends the learner to C major with nothing on screen to say so.
     let checked = 0;
     for (const type of EXERCISE_TYPES) {
       const settings = widestSettings(type);

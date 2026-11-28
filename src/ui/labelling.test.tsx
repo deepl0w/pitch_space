@@ -27,27 +27,11 @@ import type { ReferenceRoute } from './reference';
 import { EXERCISE_TYPES } from '../exercises/registry';
 import type { AudioOut } from '../exercises/types';
 
-/**
- * One rule about captions, asked of every screen rather than of a component.
- *
- * `Field` grew a `group` prop so that a caption over a row of chips stops
- * being a remote control for the first chip, and `controls.test.tsx` pins
- * it. That was not enough: the component was right the whole time, and two
- * call sites in `Settings.tsx` never passed the flag, so Theme and
- * Instrument shipped as a `<label>` wrapped round six buttons each —
- * pressing any chip also activated the first, and clicking the word
- * "Instrument" selected Piano with nothing on screen to say the word did
- * anything. Found by a reader, not by the suite.
- *
- * A test on the component asks whether it *can* be used correctly. This
- * asks whether the app *does*, which is the only version that notices a
- * call site added next month and the only version that could have seen a
- * distribution of eleven right and two wrong.
- *
- * Scoped to labels that wrap their control. A `<label for=...>` sitting
- * beside one names exactly what it points at and cannot acquire a second
- * control by nesting, so it is not reachable by this mistake.
- */
+// A caption over a row of chips must not be a `<label>` wrapping them, or
+// pressing any chip activates the first. Asked of every screen rather than
+// of `Field`, since the component can be right while a call site omits
+// `group`. Only wrapping labels are checked; `<label for>` cannot capture a
+// second control.
 
 declare global {
   // oxlint-disable-next-line no-var
@@ -55,29 +39,16 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-/**
- * The labelable elements that *do something* when activated.
- *
- * `<output>`, `<meter>` and `<progress>` are labelable too and are left
- * out, because activation reaching them has no effect. Including them
- * flags the volume slider, which pairs an `<input type="range">` with an
- * `<output>` showing its value: two labelable elements, one control, no
- * defect. A rule that fires where there is nothing wrong gets switched
- * off rather than obeyed, so it is narrowed here instead.
- */
+// The labelable elements that do something when activated. `<output>`,
+// `<meter>` and `<progress>` are left out, or the volume slider's value
+// readout would be a false positive.
 const INTERACTIVE = 'button, input, select, textarea';
 
 /** Silent, so a practice round can start without an AudioContext. */
 const silent: AudioOut = { play: () => {}, stopAll: () => {} };
 
-/**
- * Every screen this rule is asked of, by the file it lives in.
- *
- * Keyed by path because the guard below reads the same paths off disk: a
- * screen added to `src/ui` and not added here fails rather than quietly
- * going unchecked, which is the same gap — a call site nobody asked
- * about — that this file exists for.
- */
+// Every screen this rule is asked of, keyed by path so the guard below can
+// fail on a screen in `src/ui` missing from here.
 const SCREENS: Record<string, () => ReactElement> = {
   'components/ExerciseBoundary.tsx': () => (
     <ExerciseBoundary><p>nothing is wrong</p></ExerciseBoundary>
@@ -88,8 +59,7 @@ const SCREENS: Record<string, () => ReactElement> = {
   'components/Overlay.tsx': () => (
     <Overlay label="A layer" onClose={() => {}}><p>nothing is wrong</p></Overlay>
   ),
-  // Every reference page as the layer opens it, from the menu rather than a
-  // list here, so a page added to the reference is asked about in its layer.
+  // Reference pages opened from the menu, so a new page is covered.
   'components/ReferenceOverlay.tsx': () => (
     <>
       {REFERENCE_MENU.map((entry) => (
@@ -119,17 +89,8 @@ const SCREENS: Record<string, () => ReactElement> = {
   'screens/Settings.tsx': () => <Settings go={() => {}} />,
 };
 
-/**
- * The two that are swept over a population instead of rendered once.
- *
- * `SettingsPanel` is generic over a field list, so rendering it with one
- * invented list would check the panel and not the app; the field lists
- * the app actually passes it are the registered exercises', and there is
- * no reason to pick between them. `PracticeScreen` takes the exercise as
- * a prop for the same reason. Both are derived from the registry rather
- * than listed, so a seventh exercise type is covered without this file
- * being touched.
- */
+// Swept over the registry rather than rendered once: `SettingsPanel` with
+// each exercise's field list, and `PracticeScreen` with each exercise.
 const SWEPT: Record<string, () => ReactElement[]> = {
   'components/SettingsPanel.tsx': () => EXERCISE_TYPES.map((definition) => (
     <SettingsPanel
@@ -144,13 +105,7 @@ const SWEPT: Record<string, () => ReactElement[]> = {
   )),
 };
 
-/**
- * What is deliberately not rendered here, and why.
- *
- * Written as a map rather than a list so the reason has somewhere to
- * live: an exemption with no reason beside it is how a population stops
- * being the population and nobody notices.
- */
+/** Deliberate exemptions, each with its reason beside it. */
 const NOT_A_SCREEN: Record<string, string> = {
   'controls.tsx': 'The primitives the rule is about. `Field` is pinned at the '
     + 'component by controls.test.tsx; what this file adds is the call sites.',
@@ -205,28 +160,17 @@ describe('a caption over several controls', () => {
   for (const [file, screens] of Object.entries(SWEPT)) {
     it(`is a group, not a label, in ${file} for every exercise`, () => {
       const nodes = screens();
-      // The sweep's own population, so an empty registry cannot pass this
-      // by having nothing to render.
+      // Population guard, so an empty registry cannot pass vacuously.
       expect(nodes.length).toBe(EXERCISE_TYPES.length);
       expect(EXERCISE_TYPES.length).toBeGreaterThan(1);
       for (const node of nodes) expect(remoteControls(render(node))).toEqual([]);
     });
   }
 
-  /**
-   * The cases above check the screens they name. This checks that they
-   * name the screens — a sweep whose population is hand-written answers
-   * a question about its own list unless something independent of that
-   * list decides what belongs in it. The filesystem is that something.
-   */
+  /** The filesystem, not the hand-written list, decides what must be covered. */
   it('is asked of every screen in src/ui, or excused by name', () => {
-    /*
-      `fileURLToPath`, not `new URL('.', import.meta.url).pathname`, which
-      is the idiom the node-environment suites use. Under jsdom the global
-      `URL` is the DOM's and resolves against the document base, so that
-      expression yields `/src/ui` — an absolute path that does not exist,
-      from a line that reads as though it cannot be wrong.
-    */
+    // `fileURLToPath`, not `new URL('.', import.meta.url).pathname`: under jsdom
+    // the DOM's `URL` resolves against the document base and yields `/src/ui`.
     const here = dirname(fileURLToPath(import.meta.url));
     const found: string[] = [];
     const walk = (dir: string) => {
@@ -244,16 +188,11 @@ describe('a caption over several controls', () => {
       ...Object.keys(SCREENS), ...Object.keys(SWEPT), ...Object.keys(NOT_A_SCREEN),
     ]);
     expect(found.filter((file) => !covered.has(file))).toEqual([]);
-    // And nothing listed here that the directory no longer has, which is how
-    // a rename leaves a screen unchecked with every case still green.
+    // A rename must not leave a screen unchecked with every case green.
     expect([...covered].filter((file) => !found.includes(file))).toEqual([]);
   });
 
-  /**
-   * Every case above is satisfied by a screen that rendered nothing, and a
-   * screen that fails to mount is exactly what would make it pass quietly.
-   * One assertion that there was something there to be wrong about.
-   */
+  /** Guard: a screen that rendered nothing would satisfy every case above. */
   it('is asked of screens that actually drew their controls', () => {
     for (const [file, screen] of Object.entries(SCREENS)) {
       const host = render(screen());
@@ -264,30 +203,17 @@ describe('a caption over several controls', () => {
   });
 });
 
-/**
- * Anything a reader can reach and act on, native or not.
- *
- * Wider than `INTERACTIVE` above on purpose. That list is the labelable
- * elements, which is what a `<label>` can capture; this is what a keyboard
- * and a screen reader meet, and the circle of fifths is the reason the two
- * came apart — its 24 wedges are `path` elements carrying `role="button"`,
- * which no selector of tag names will ever find.
- */
+// Anything a keyboard or screen reader meets, native or not. Wider than
+// `INTERACTIVE`: the circle's wedges are `path` elements with `role="button"`.
 const CONTROLS = '[role="button"], [role="radio"], [role="checkbox"], [tabindex], '
   + 'button, input, select, textarea, a[href]';
 
 /** Roles that take an element's subtree out of the accessibility tree with it. */
 const HIDES_ITS_CHILDREN = ['img', 'presentation', 'none'];
 
-/**
- * What a reader would hear this control called.
- *
- * A deliberate simplification of the accessible name computation: the real
- * algorithm is long and most of it concerns cases this app does not have.
- * What it keeps is the order that matters here — an explicit `aria-label`
- * or `aria-labelledby` over the element's own text — and it is written out
- * rather than imported so that a case failing can be read against it.
- */
+// What a reader would hear this control called. A deliberate simplification
+// of the accessible name computation: `aria-label`/`aria-labelledby`, then
+// a wrapping label, then the element's own text.
 function accessibleName(element: Element): string {
   const labelledBy = element.getAttribute('aria-labelledby');
   if (labelledBy) {
@@ -300,14 +226,7 @@ function accessibleName(element: Element): string {
     ?? '').trim();
   if (own) return own;
 
-  /*
-    A form control named by a `<label>`, which is how most of them are
-    named and which the first version of this left out. It flagged the
-    calibration screen's latency input, which sits inside
-    `<Field label="Or set it by hand (ms)">` and is named perfectly well —
-    a rule that fires where there is no defect gets switched off rather
-    than obeyed, so the computation is widened instead.
-  */
+  // A form control named by a wrapping `<label>`, e.g. inside `<Field>`.
   const wrapping = element.closest('label');
   if (wrapping?.textContent?.trim()) return wrapping.textContent.trim();
   if (element.id) {
@@ -321,28 +240,11 @@ function controlsIn(host: HTMLElement): Element[] {
   return [...host.querySelectorAll(CONTROLS)];
 }
 
-/**
- * The three things a control needs before anyone who is not using a mouse
- * can use it, asked of every screen rather than of the one that failed.
- *
- * The circle of fifths failed all three at once and none of them showed:
- * the wheel carried `role="img"`, which is a reasonable-looking thing to
- * put on an SVG and which takes everything inside it out of the
- * accessibility tree, and its wedges were bare `path` elements with no tab
- * stop and no name. Visually perfect, and unusable without a pointer.
- *
- * Swept rather than written against that page, because the defect was not
- * the page — `role="img"` over interactive content is wrong wherever it
- * appears, and the stave is `role="img"` *correctly*, having nothing
- * interactive inside it. So the claim is the contradiction, not the role.
- */
+// Every control must be reachable without a pointer: in the accessibility
+// tree, focusable and named. `role="img"` over interactive content is the
+// contradiction checked, not the role itself; the stave is correctly an img.
 describe('a control a pointer is not required for', () => {
-  /*
-    Rendered on first use rather than when the suite is collected. The
-    shared container above is made in `beforeEach`, so a render at
-    collection time has nowhere to go — which is what the first version of
-    this block did, and it failed loudly rather than quietly, for once.
-  */
+  // Rendered on first use: the shared container is made in `beforeEach`.
   /** A root per screen, so none of them outlives the file. */
   const rendered: Root[] = [];
   afterAll(() => { act(() => { for (const root of rendered.splice(0)) root.unmount(); }); });
@@ -353,8 +255,7 @@ describe('a control a pointer is not required for', () => {
       const host = document.createElement('div');
       document.body.append(host);
       const root = createRoot(host);
-      // Kept so `afterAll` can take it down; the controls are read once here
-      // and held, so unmounting between tests would empty them.
+      // Kept for `afterAll`; the controls are read once and held.
       rendered.push(root);
       act(() => { root.render(screen()); });
       return { file, controls: controlsIn(host) };
@@ -363,14 +264,11 @@ describe('a control a pointer is not required for', () => {
   };
 
   it('exists in numbers on the screens this is asked of', () => {
-    // The population, and it has to be the controls rather than the
-    // screens: a sweep that rendered six empty pages would satisfy every
-    // case below by finding nothing to be wrong about.
+    // Population guard over controls, not screens: empty pages would pass.
     const total = hosts().reduce((sum, h) => sum + h.controls.length, 0);
     expect(total, 'no controls found at all — the selector or the screens broke')
       .toBeGreaterThan(50);
-    // And the wheel in particular, which is the one with custom controls
-    // that no tag-name selector would see.
+    // The wheel's custom controls are what no tag-name selector would see.
     const wheel = hosts().find((h) => h.file === 'screens/CircleOfFifths.tsx');
     expect(wheel?.controls.length, 'the circle of fifths has no reachable wedges')
       .toBeGreaterThan(20);
@@ -378,8 +276,7 @@ describe('a control a pointer is not required for', () => {
 
   it('can be reached by a keyboard', () => {
     const unreachable = hosts().flatMap(({ file, controls }) => controls
-      // Native controls are focusable by being what they are; an element
-      // given a role has to be given the tab stop as well.
+      // An element given a role must also be given the tab stop.
       .filter((c) => !/^(button|input|select|textarea|a)$/i.test(c.tagName))
       .filter((c) => c.getAttribute('tabindex') === null)
       .map((c) => `${file}: <${c.tagName.toLowerCase()} role=${c.getAttribute('role')}>`));
@@ -409,23 +306,9 @@ describe('a control a pointer is not required for', () => {
   });
 });
 
-/**
- * The one "not built yet" claim that only a rendered screen can settle.
- *
- * **An absence has no home to enumerate.** The other bullets are bound in
- * `architecture.test.ts` to things that exist — the menus a card must appear
- * in, the dependency Capacitor would be. Export and import have neither:
- * the code that would falsify them has not been written, so a predicate over
- * identifiers is a guess at what somebody will one day call it. What does
- * exist is the place it would have to be offered, which is a control on a
- * screen, and these screens are already mounted here for another reason.
- *
- * **What this cannot see, said plainly.** The surface is real but the
- * wording is still a guess: a control labelled "Save a copy" would pass. It
- * is worth having anyway because a miss leaves exactly today's situation —
- * the claim unwatched — while a hit catches the likely spellings. It is not
- * worth trusting as proof that no export exists.
- */
+// The README's "export and import are not built" claim, checked as the
+// absence of such a control on any screen. Only the likely wordings are
+// caught, so this is not proof that no export exists.
 describe('what the README says is not built', () => {
   /** How a control offering to take your history away would most likely read. */
   const TAKES_HISTORY_AWAY = /\b(export|import|download|back ?up|restore)\b/i;

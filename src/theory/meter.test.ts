@@ -22,8 +22,8 @@ describe('the tick grid', () => {
       .toEqual([...NOTE_BASES.map((b) => BASE_TICKS[b])].sort((a, b) => b - a));
   });
 
-  // Not merely true today: a value is its base times 1, 3/2 or 7/4, the bases
-  // are powers of two apart, and neither 3/2 nor 7/4 is a power of two.
+  // A value is its base times 1, 3/2 or 7/4, bases are powers of two apart,
+  // and neither factor is a power of two.
   it('gives every distinct value a distinct duration', () => {
     const seen = new Map<number, string>();
     for (const base of NOTE_BASES) {
@@ -45,8 +45,7 @@ describe('the tick grid', () => {
     }
   });
 
-  // 105 * 1.5 is 157.5, and a float in the tick space would undermine every
-  // bar-sum assertion in the suite.
+  // 105 * 1.5 is 157.5; a float in tick space would undermine every bar sum.
   it('refuses a dotted 64th rather than rounding it', () => {
     expect(() => ticksOf(noteValue('64', 1))).toThrow(/not an integral duration/);
   });
@@ -69,10 +68,8 @@ describe('the tick grid', () => {
     }
   });
 
-  // Summing back is not enough on its own: a shortest-first walk also sums,
-  // and notates a dotted half as twenty-four tied 64ths. Longest-first is the
-  // property, and taking a value whole whenever one measures the duration is
-  // what makes it readable.
+  // Summing back is not enough: shortest-first also sums but writes a dotted
+  // half as 24 tied 64ths. Longest-first is the property.
   it('takes the longest value first, all the way down', () => {
     for (let n = 1; n <= 64 * 4; n++) {
       const ticks = n * BASE_TICKS['64'];
@@ -96,8 +93,7 @@ describe('the tick grid', () => {
     // A quarter tied to a sixteenth, not five tied sixteenths.
     expect(tiedValues(2100)).toEqual([{ base: 'q', dots: 0 }, { base: '16', dots: 0 }]);
     // Two whole notes' worth comes back as a double-dotted whole and a quarter.
-    // Greedy reaches past the plain whole note because a dotted one still fits,
-    // and both readings spend two values, so neither is longer than the other.
+    // Greedy prefers the dotted whole, and both readings use two values.
     expect(tiedValues(TICKS_PER_WHOLE * 2)).toEqual([{ base: 'w', dots: 2 }, { base: 'q', dots: 0 }]);
   });
 });
@@ -156,9 +152,8 @@ describe('time signatures', () => {
     expect(seven.barTicks).toBe(7 * eighth);
   });
 
-  // 7/8 is counted in eighths, so every eighth is a grid position even inside
-  // the three-group. Halving that group into dotted sixteenths instead would
-  // leave the second and third eighths off the grid entirely.
+  // 7/8 is counted in eighths, so every eighth is a grid position even
+  // inside the three-group.
   it('divides every beat into the unit the meter is counted in', () => {
     for (const id of ['7/8', '5/8', '6/8', '9/8', '12/8', '3/8']) {
       const ts = timeSignature(id);
@@ -172,8 +167,7 @@ describe('time signatures', () => {
   it('divides a compound beat into three and a simple beat into two', () => {
     const six = timeSignature('6/8');
     const eighth = TICKS_PER_QUARTER / 2;
-    // The second eighth of a 6/8 bar is a real grid position, not an off-grid
-    // tick: it is the middle of the first dotted-quarter beat.
+    // The second eighth of 6/8 is the middle of the first dotted-quarter beat.
     expect(metricWeight(six, eighth)).toBeGreaterThan(0);
     expect(metricWeight(six, eighth)).toBeLessThan(metricWeight(six, 3 * eighth));
 

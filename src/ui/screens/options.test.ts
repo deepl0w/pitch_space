@@ -4,19 +4,8 @@ import { SCALE_TYPES, spellScale } from '../../theory/scale';
 import { keyScaleType } from '../../theory/key';
 import { pitchName } from '../../theory/pitch';
 
-/**
- * What the reference screens may claim about a key signature.
- *
- * The Scales screen used to pick a *key* and a scale separately and draw the
- * key's signature over the scale's notes. Choosing A♭ minor with the major
- * scale engraved seven flats and then three naturals cancelling them, which
- * is not how anyone writes A♭ major — and the picker offered A♭ twice, once
- * as each mode, where the two produced identical notes.
- *
- * So the rule is that a signature is drawn only when it is the signature of
- * the thing on the stave, and `undefined` is a real answer: most scales have
- * none. `Chords` already drew its staves that way.
- */
+// A signature is drawn only when it is the signature of the notes on the
+// stave; `undefined` is a real answer, since most scales have none.
 
 const scaleIds = SCALE_TYPES.map((s) => s.id);
 
@@ -27,8 +16,7 @@ describe('the tonics a scale can be built on', () => {
   });
 
   it('is shorter than the key list it replaced, which is the point', () => {
-    // Thirty keys, eighteen tonics: twelve of them appeared twice, and under
-    // a separately-chosen scale the duplicate pair drew the same notes.
+    // Thirty keys listed twelve tonics twice, and each pair drew the same notes.
     expect(TONICS.length).toBeLessThan(30);
     expect(TONICS.length).toBeGreaterThan(11);
   });
@@ -36,10 +24,8 @@ describe('the tonics a scale can be built on', () => {
 
 describe('the signature a scale is written in', () => {
   it('is only ever the one the notes are actually in', () => {
-    // The whole claim, over every tonic and every scale type. Where a key is
-    // offered, the scale it spells must be that key's own scale — note for
-    // note, spelling included. Anything else is a signature the notes then
-    // have to argue with.
+    // Where a key is offered, the scale must be that key's own scale, note for
+    // note and spelling included.
     for (const tonic of TONICS) {
       for (const id of scaleIds) {
         const key = signatureKey(tonic, id);
@@ -56,19 +42,16 @@ describe('the signature a scale is written in', () => {
   });
 
   it('is offered for the two scales that have one, and withheld for the rest', () => {
-    // From a tonic that has a key in both modes — C♭ has only a major one,
-    // and asking there would measure the tonic rather than the scale.
+    // C has a key in both modes, so this measures the scale, not the tonic.
     const c = TONICS.find((t) => pitchName(t, false) === 'C')!;
     const withSignature = scaleIds.filter((id) => signatureKey(c, id) !== undefined);
 
-    // Named rather than counted, so adding a scale type that genuinely has a
-    // signature is a deliberate edit here rather than a silent change.
+    // Named rather than counted, so a new scale with a signature is a deliberate edit.
     expect(withSignature).toEqual(['major', 'natural_minor']);
   });
 
   it('withholds one where the tonic has no key in that mode', () => {
-    // C♭ major exists; C♭ minor does not. The lookup must come back empty
-    // rather than fall through to some other key with the same name.
+    // C♭ minor does not exist; the lookup must not fall through to another key.
     const cFlat = TONICS.find((t) => pitchName(t, false) === 'Cb');
     expect(cFlat).toBeDefined();
     expect(signatureKey(cFlat!, 'major')).toBeDefined();
@@ -78,9 +61,7 @@ describe('the signature a scale is written in', () => {
 
 describe('the tonic picker labels', () => {
   it('quotes the signature this scale actually gives, not a fixed one', () => {
-    // The same tonic reads differently under a different scale, because it
-    // is. A label that did not move with the scale is how the old picker
-    // came to say "7 flats" over a stave with four.
+    // The label must move with the scale, since the signature does.
     const under = (scaleId: string) =>
       tonicOptions(scaleId).find((o) => o.value === 'Ab')!.label;
 

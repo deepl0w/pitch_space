@@ -4,42 +4,20 @@ import {
 } from './progressions';
 import { ALL_KEYS, keyId } from '../../theory/key';
 
-/**
- * What this exercise owes beyond the registry contract.
- *
- * The contract tests in `registry.test.ts` ask the generic questions — it
- * generates from a seed, it coerces rubbish, it grades. The claims here are
- * the ones particular to naming a progression, and the first of them is the
- * one the design rests on.
- */
+// What the progression exercise owes beyond the contract in
+// `registry.test.ts`.
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
 
-/**
- * The seed budget for the sweep that crosses every control.
- *
- * 300 seeds against one configuration became 300 against 480 of them when
- * `bars` and `varyCadence` joined the sweep, which is 144,000 progressions
- * and a timeout. The trade is deliberate and goes the right way: the
- * defect this sweep exists to catch is a *configuration* the palette does
- * not cover, not a rare seed within one — `V/VII` turned up on the third
- * seed of the configuration that reaches it. Breadth over depth, and the
- * 300-seed depth is kept where it still costs nothing, below.
- */
+// The seed budget for the sweep that crosses every control. Breadth over
+// depth: the defect this catches is an uncovered configuration, not a rare
+// seed within one.
 const SWEEP_SEEDS = SEEDS.slice(0, 25);
 
 /** Both palette-widening switches off, which is the default shape. */
 const OFF = { appliedDominants: false, borrowed: false, diminished: false } as const;
 
-/**
- * Everything the chord-vocabulary switches can turn on at once.
- *
- * There was a `TOP_GRADE` here, read off `GRADE_CHOICES` so the two tests
- * that use it would probe the end of the range rather than its middle.
- * The range is gone — the switches are independent now, so "the furthest
- * the panel reaches" is all of them on rather than the largest of a
- * list, and there is no longer an end to miss.
- */
+/** Every chord-vocabulary switch on at once: the furthest the panel reaches. */
 const EVERYTHING_ON = {
   sevenths: true, diminished: true, picardy: true, neapolitan: true,
 } as const;
@@ -55,38 +33,10 @@ function settings(over: Partial<ProgressionSettings> = {}): ProgressionSettings 
 }
 
 describe('the palette contains every answer', () => {
-  /**
-   * The claim the whole design rests on.
-   *
-   * The user picks from a fixed row of numerals, so a generator that
-   * produced one outside the row would ask a question with no right answer
-   * on screen — and the only way to notice would be a user failing a
-   * progression they had heard correctly. Inversions and borrowed chords
-   * are off at generation for exactly this reason; this is the assertion
-   * that the switches do what their names say.
-   *
-   * **Over every setting, not every seed.** This swept seeds, grades and
-   * modes and held `bars` and `varyCadence` at their defaults — and it had
-   * to be the whole settings object, because the claim is about what a
-   * *user* can reach and those two are things a user sets. The hole was
-   * not hypothetical: with applied dominants on, in minor, at sixteen
-   * bars, the generator produced `V/VII` and the palette had no button for
-   * it. Found by sweeping the real product of the controls; invisible to
-   * every sweep that fixed one of them.
-   *
-   * `bars` became a setting when it stopped being inferred from a
-   * difficulty preset, and the sweep did not follow it; `styles` and the
-   * four vocabulary switches arrived the same way when the grade dial
-   * went. **A new control is a new dimension of this sweep**, and that is
-   * the thing to remember rather than the particular numeral.
-   *
-   * Styles are crossed one at a time rather than in combination. The
-   * palette does not depend on them — it is per mode and per switch —
-   * so what a style can do is make the *generator* reach a numeral the
-   * palette lacks, and a single style is the narrowest case where that
-   * could happen. All of them at once is the unnarrowed sweep already
-   * here as `[]`.
-   */
+  // Every generated numeral must be on the fixed palette, or the question has
+  // no right answer on screen. Swept over every setting a user can reach, not
+  // just seeds; a new control is a new dimension of this sweep. Styles are
+  // crossed one at a time, the narrowest case; `[]` covers them all.
   it('over every seed, mode and setting a user can reach', () => {
     for (const mode of ['major', 'minor'] as const) {
       for (const vocabulary of VOCABULARIES) {
@@ -114,27 +64,12 @@ describe('the palette contains every answer', () => {
         }
       }
     }
-    /*
-      Three seconds here and five is the per-test default, which is not a
-      margin — a runner half the speed of this laptop fails a sweep that
-      found nothing wrong. That is what happened: one unreproducible red
-      run locally, then the same test timing out on CI, and the cause was
-      the clock rather than anything it asserts. A sweep's cost is the
-      point of it, so the timeout is raised to say so rather than the
-      seed count cut to fit a default that was never chosen for this.
-      `toVexflow.test.ts` carries the same note for the same reason.
-    */
+    // A sweep's cost is the point of it, so the timeout is raised rather than
+    // the seed count cut; the default fails on slower runners.
   }, 30_000);
 
-  /**
-   * The other half, and the one that would be easy to lose by "fixing" the
-   * test above the convenient way.
-   *
-   * A palette built from the numerals this exercise happens to contain
-   * would satisfy the containment check perfectly and announce the answer:
-   * seven buttons for a progression of seven chords, and every one of them
-   * used exactly once. It has to come from the mode alone.
-   */
+  // The palette must come from the mode alone; one built from this seed's
+  // numerals would pass containment and give the answer away.
   it('without depending on what this seed produced', () => {
     const s = settings({ ...EVERYTHING_ON });
     const palettes = SEEDS.slice(0, 50)
@@ -147,8 +82,7 @@ describe('the palette contains every answer', () => {
       .toEqual(['I', 'ii', 'iii', 'IV', 'V', 'vi']);
     expect(paletteFor('minor', OFF).slice(0, 4)).toEqual(['i', 'III', 'iv', 'V']);
 
-    // The diminished ones keep their place in degree order when they are
-    // switched on, rather than being appended after everything else.
+    // The diminished ones keep their place in degree order when switched on.
     const on = { ...OFF, diminished: true } as const;
     expect(paletteFor('major', on)).toContain('viio');
     expect(paletteFor('minor', on)).toContain('iio');
@@ -159,65 +93,34 @@ describe('the palette contains every answer', () => {
     const on = paletteFor('major', { ...OFF, appliedDominants: true });
     expect(on.length).toBeGreaterThan(off.length);
     expect(on).toContain('V/V');
-    // V/I is V, and V/vii would tonicise a diminished triad, which is not a
-    // key anything modulates to.
+    // V/I is V, and V/vii would tonicise a diminished triad.
     expect(on).not.toContain('V/I');
     expect(on).not.toContain('V/viio');
   });
 
-  /**
-   * The discovery that forced the palette to consult the corpus.
-   *
-   * `allowAppliedDominants: false` stops the transformation pass adding
-   * them; it does not stop a template quoting one it was written with. A
-   * palette that believed the flag asked questions with no right answer on
-   * screen, at grade 7 and above.
-   */
-  /**
-   * What ADR 0017 changed, asserted from this side of it.
-   *
-   * Both of these used to be on the major palette and had to be: they
-   * arrive from templates rather than from the transformation passes, and
-   * the flags gated only the passes. Now that the flags exclude, a major
-   * progression with applied dominants off contains neither — so the
-   * palette is the plain diatonic triads and nothing else.
-   *
-   * Six of them rather than seven: vii° left for the diminished switch
-   * when the grade dial went, and it is the one chord here that is not
-   * a plain triad of the key.
-   */
+  // Per ADR 0017 the flags exclude template chords too, so with nothing on
+  // the palette is the six plain diatonic triads; vii° belongs to the
+  // diminished switch.
   it('offers only the mode\'s own chords when nothing is switched on', () => {
     expect(paletteFor('major', OFF)).toEqual(['I', 'ii', 'iii', 'IV', 'V', 'vi']);
   });
 
   it('offers nothing that can never be right', () => {
-    // The modal minor v is a style flag this exercise never sets, so it is
-    // off the palette. An option that cannot be the answer is a control
-    // lying about what it offers — the same complaint ADR 0011 makes about
-    // a catalogue entry nothing can reach.
+    // The modal minor v is a style flag this exercise never sets; a button that
+    // cannot be the answer misleads (cf. ADR 0011).
     expect(paletteFor('minor', OFF)).not.toContain('v');
   });
 });
 
-/**
- * The obligation ADR 0011 puts on a catalogue, applied to the palette.
- *
- * Containment says the palette is big enough. This says it is not bigger
- * than it should be — every button can be the right answer to something.
- * The two together are what make it a catalogue rather than a list, and
- * only one of them is the one a user would ever notice going wrong.
- */
+// ADR 0011 applied to the palette: every button can be the right answer to
+// something. The converse of containment.
 describe('every chord on the palette is reachable', () => {
   it('with every switch turned on', () => {
     for (const mode of ['major', 'minor'] as const) {
       for (const applied of [false, true]) for (const borrowed of [false, true]) {
-        // Every length at the top grade, not one of them. Length is the
-        // user's own setting, and a progression's reach reads off it: the
-        // minor `V/VII` is produced at sixteen bars and not at eight, so
-        // pinning eight here claimed it was unreachable while the
-        // containment sweep was meeting it. Two tests that are supposed to
-        // be each other's converse have to ask over the same ground, or
-        // they can both be green and contradict one another.
+        // Every length, matching the containment sweep: reach depends on bars (the
+        // minor `V/VII` appears at sixteen, not eight), and converse tests must ask
+        // over the same ground.
         const produced = new Set(BAR_CHOICES.flatMap((bars) => [true, false].flatMap((vary) => {
           const s = settings({
             modes: [mode], ...EVERYTHING_ON, bars, borrowed,
@@ -225,8 +128,7 @@ describe('every chord on the palette is reachable', () => {
           });
           return SWEEP_SEEDS.flatMap((seed) => generateProgression({ seed, settings: s }).numerals);
         })));
-        // Every switch on, matching the settings the sweep above used:
-        // the palette and the generator have to be asked the same question.
+        // Every switch on, matching the sweep above.
         const palette = paletteFor(mode, {
           appliedDominants: applied, borrowed, diminished: EVERYTHING_ON.diminished,
         });
@@ -264,17 +166,14 @@ describe('what the exercise hands the rest of the app', () => {
     expect(progressionScoreSpec(e).notes).toHaveLength(e.numerals.length);
 
     const voices = progressionVoices(e);
-    // Counted in voices, not in chords: the context is four chords and
-    // twelve notes, and slicing by the chord count took a third of the
-    // cadence and called it the whole of it.
+    // Counted in voices, not chords: the context is four chords of three notes.
     const contextVoices = e.context.flat().length;
     const contextEnds = Math.max(
       ...voices.slice(0, contextVoices).map((v) => v.start + v.duration),
     );
     const bodyStarts = Math.min(...voices.slice(contextVoices).map((v) => v.start));
-    // A progression that began before the establishing cadence finished
-    // would be heard as one long passage, and the user would count wrong
-    // before hearing anything.
+    // The progression must begin after the establishing cadence finishes, or it
+    // is heard as one passage.
     expect(bodyStarts).toBeGreaterThan(contextEnds);
   });
 });
@@ -288,12 +187,7 @@ describe('grading a progression', () => {
     expect(result.outcomes.every((o) => o.correct)).toBe(true);
   });
 
-  /**
-   * Per chord, which is the point of ADR 0007 and the reason this is not
-   * one verdict. A learner who hears six chords and misses the seventh has
-   * learned six things, and a single `correct: false` would teach the
-   * schedule they know none of them.
-   */
+  /** Graded per chord (ADR 0007), so a near miss still credits what was right. */
   it('credits the chords that were right in an answer that was not', () => {
     const wrong = [...e.numerals];
     wrong[wrong.length - 1] = wrong[wrong.length - 1] === 'I' ? 'vi' : 'I';
@@ -311,9 +205,7 @@ describe('grading a progression', () => {
   });
 
   it('keys an outcome on the numeral and the mode, not on the key', () => {
-    // A V in E flat and a V in A are the same thing to learn. Keying on the
-    // chord would split one skill across fifteen keys and the schedule
-    // would never see enough of any of them to act.
+    // Keyed by numeral, not chord: a V in any key is the same skill.
     const result = gradeProgression(e, { numerals: [...e.numerals] });
     for (const outcome of result.outcomes) {
       expect(outcome.item).toMatch(/^progression:(major|minor):/);
@@ -321,16 +213,8 @@ describe('grading a progression', () => {
   });
 });
 
-/**
- * ADR 0011 recorded that three templates — `leading-tone-close`, `axis-iv`
- * and `plagal` — could not be reached on the default path, and deferred the
- * decision to whenever the progression exercise was built. This is that
- * decision, and it is a setting rather than a deletion.
- *
- * The planner only ever asks for a half cadence or a perfect authentic one,
- * so the templates closing any other way are never candidates. Letting the
- * exercise ask for a cadence reaches them.
- */
+// ADR 0011's three unreachable templates (`leading-tone-close`, `axis-iv`,
+// `plagal`), reached by letting the exercise ask for other cadences.
 describe('varying the close', () => {
   function closes(vary: boolean): Set<string> {
     const s = settings({ ...EVERYTHING_ON, varyCadence: vary });
@@ -347,37 +231,20 @@ describe('varying the close', () => {
   });
 
   it('reaches the deceptive and plagal closes specifically', () => {
-    // Named rather than counted: "more kinds than before" would stay true
-    // if the two that matter were still missing and a third had appeared.
+    // Named rather than counted, so a third kind cannot mask a missing one.
     const varied = closes(true);
     expect(varied).toContain('DC');
     expect(varied).toContain('PC');
   });
 });
 
-/**
- * A progression lasts as long as its bars say, not as long as it has
- * chords.
- *
- * Reported by the user: *"they sound like there's an extra bar"*. They
- * did. A template's chords fill its bars and a template may put two in
- * one bar — the ii–V before a final tonic, which is the commonest
- * cadential shape in the catalogue. Every chord was given an equal
- * slot, so each half-bar chord added half a bar to what was heard and
- * a half note to what was drawn.
- */
+// A progression lasts as long as its bars, not its chord count: a template
+// may put two chords in one bar.
 describe('the length of a progression', () => {
   const fourBars: ProgressionSettings = { ...PROGRESSION_DEFAULTS, bars: 4 };
 
-  /**
-   * A progression holding a chord shorter than a bar.
-   *
-   * Sub-bar specifically, not merely uneven: a chord *longer* than a
-   * bar is still drawn as a whole note, because the longest note base
-   * is `w` and two bars of one harmony needs a tie this spec cannot
-   * express. Asking for `b !== 1` found those too and the drawing case
-   * failed on a limitation it was not about.
-   */
+  // A progression holding a chord shorter than a bar. Longer-than-a-bar chords
+  // still draw as whole notes, so `b !== 1` would test a different limitation.
   const withSubBar = () => {
     for (let seed = 0; seed < 200; seed += 1) {
       const ex = generateProgression({ seed, settings: fourBars });
@@ -387,12 +254,8 @@ describe('the length of a progression', () => {
   };
 
   it('sounds for its bars, whatever its chord count', () => {
-    /*
-      Asserted as the total against the declared bars rather than
-      against a figure: the per-bar tempo may be retuned and this stays
-      true, where a test naming 4.4 seconds would have to be edited to
-      permit a change it has no opinion about.
-    */
+    // Asserted against the declared bars, not a figure, so the tempo can be
+    // retuned.
     for (let seed = 0; seed < 40; seed += 1) {
       const e = generateProgression({ seed, settings: fourBars });
       const sounded = e.barsPer.reduce((a, b) => a + b, 0);
@@ -415,22 +278,14 @@ describe('the length of a progression', () => {
       expect(gap / ex!.barsPer[i], `chord ${i} is not timed by its length`)
         .toBeCloseTo(gaps[0] / ex!.barsPer[0], 6);
     }
-    // The control: at least two different lengths, or the loop above is
-    // comparing a constant with itself.
+    // Control: at least two lengths, or the loop compares a constant with itself.
     expect(new Set(ex!.barsPer).size, 'every chord is the same length here').toBeGreaterThan(1);
   });
 
   it('draws a half-bar chord shorter than a whole-bar one', () => {
-    // The same fault, seen rather than heard: five whole notes is five
-    // bars of notation for a four-bar progression.
+    // The same fault in notation: five whole notes for four bars.
     const ex = withSubBar()!;
-    /*
-      By note base, not by a tick count: `NoteValue` is `{base, dots}`
-      and has no `ticks` field. Reading one gave `undefined` for every
-      chord, which compares equal to itself — the case failed for the
-      right reason by accident and would have passed a renderer that
-      drew nothing at all.
-    */
+    // By note base: `NoteValue` is `{base, dots}` and has no `ticks` field.
     const spec = progressionScoreSpec(ex);
     const bases = spec.notes.map((n) => n.value.base);
     expect(new Set(bases).size, 'every chord drawn the same length').toBeGreaterThan(1);

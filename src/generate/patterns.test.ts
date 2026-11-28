@@ -4,18 +4,11 @@ import { CELLS, scaleCell } from './cells';
 import { kindForBeat } from './rhythm';
 import { TIME_SIGNATURES, tiedValues, timeSignature, valueOfTicks } from '../theory/meter';
 
-/**
- * The four things ADR 0011 says a catalogue owes, asked of this one.
- *
- * It had none when the record was written: 26 entries verified by hand and
- * nothing holding them there. Hand-verification is a snapshot of one
- * afternoon; the twenty-seventh entry is the one that breaks.
- */
+/** The four things ADR 0011 says a catalogue owes, asked of this one. */
 
 describe('what the pattern catalogue owes', () => {
-  // 1. Well-formedness is checked at construction and throws at import, so
-  //    reaching the catalogue at all proves it. This asserts the guard runs
-  //    rather than re-deriving what it checks.
+  // 1. Well-formedness is checked at construction and throws at import; this
+  //    asserts the guard runs rather than re-deriving what it checks.
   it('is well formed at import, and says so by existing', () => {
     expect(PATTERNS.length).toBeGreaterThan(20);
     for (const p of PATTERNS) {
@@ -24,16 +17,14 @@ describe('what the pattern catalogue owes', () => {
     }
   });
 
-  // 2. Ids reach a user's history, so they are a compatibility commitment
-  //    rather than editorial.
+  // 2. Ids reach a user's history, so they are a compatibility commitment.
   it('gives every entry an id of its own', () => {
     const ids = PATTERNS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id, `${id} is not a stable slug`).toMatch(/^[a-z0-9-]+$/);
   });
 
-  // 3. The musical claims: a pattern names a metre it belongs to, and says
-  //    where it comes from. A catalogue of inventions would teach nothing.
+  // 3. A pattern names a metre it belongs to and says where it comes from.
   it('names a real metre and a real origin for every entry', () => {
     const known = new Set(TIME_SIGNATURES.map((t) => t.id));
     for (const p of PATTERNS) {
@@ -53,12 +44,8 @@ describe('what the pattern catalogue owes', () => {
     }
   });
 
-  /**
-   * 4. Reachability — the obligation ADR 0011 exists for, and the one the
-   *    corpus of harmony templates fails. Every pattern must be selectable
-   *    by a query the app actually makes, which here is the rhythm
-   *    reference asking for one metre at a time.
-   */
+  // 4. Reachability (ADR 0011): every pattern must be selectable by a query the
+  //    app makes, here the rhythm reference asking for one metre at a time.
   it('can show every pattern it holds', () => {
     const reachable = new Set(TIME_SIGNATURES.flatMap((ts) => patternsFor(ts.id).map((p) => p.id)));
     const stranded = PATTERNS.filter((p) => !reachable.has(p.id)).map((p) => p.id);
@@ -71,12 +58,8 @@ describe('what the pattern catalogue owes', () => {
   });
 });
 
-/**
- * The same obligation asked of the cell library, which ADR 0011 notes is
- * tested only through the generator — so a cell the generator never picks is
- * verified by nothing. The rhythm reference shows cells per metre, and that
- * is the query that has to reach them all.
- */
+// The same obligation for the cell library, otherwise tested only through
+// the generator. The rhythm reference shows cells per metre.
 describe('reaching every rhythmic cell', () => {
   /** The cells the reference can show, which is how the screen selects them. */
   function shown(): Set<string> {

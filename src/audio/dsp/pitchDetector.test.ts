@@ -20,10 +20,8 @@ function frameOf(
 }
 
 describe('sizing a frame from the rate the hardware gave us', () => {
-  // Android opens the microphone at 44.1 kHz; a browser hands over whatever
-  // its hardware runs at and will not be argued with. The frame is therefore
-  // derived rather than stored, and this is the derivation agreeing with the
-  // tuner's measured 8192 at the rate the tuner measured it on.
+  // The rate is the hardware's, so the frame is derived from it; at 44.1 kHz
+  // it must match the tuner's measured 8192.
   it('reproduces the tuner s 8192 at 44.1 kHz and follows the rate upwards', () => {
     expect(frameSizeFor(44_100)).toBe(8192);
     expect(frameSizeFor(48_000)).toBe(8192);
@@ -48,8 +46,7 @@ describe('finding the pitch of a plucked string', () => {
   const detector = new PitchDetector({ sampleRate: DEFAULT_SAMPLE_RATE });
 
   it('reads a guitar s open strings to within a few cents of where they were plucked', () => {
-    // E2 A2 D3 G3 B3 E4 — the whole point of synthesising a pluck rather than
-    // a sine is that these have a real attack and a real decay.
+    // E2 A2 D3 G3 B3 E4, plucked so they have a real attack and decay.
     for (const hz of [82.41, 110, 146.83, 196, 246.94, 329.63]) {
       const note = pluckedString({ frequencyHz: hz, seconds: 1, seed: 101 });
       const estimate = detector.analyse(frameOf(detector, note));
@@ -59,10 +56,8 @@ describe('finding the pitch of a plucked string', () => {
     }
   });
 
-  // The bottom of the range is what the 8192-sample frame is bought for. A
-  // 4096 frame holds 1.4 periods of B0 and the tuner found YIN undependable
-  // down there (its ADR 0004), so this is the test that would notice the
-  // frame quietly shrinking.
+  // B0 is what the 8192-sample frame is for (the tuner's ADR 0004); this would
+  // notice the frame shrinking.
   it('reaches B0, which is the note the frame size was chosen for', () => {
     const note = pluckedString({
       frequencyHz: LOWEST_NOTE_HZ, seconds: 1.5, seed: 103, decaySeconds: 4, damping: 1,
@@ -76,18 +71,15 @@ describe('finding the pitch of a plucked string', () => {
     const note = pluckedString({ frequencyHz: 196, seconds: 1, seed: 107, amplitude: 0.3 });
     const dirty = mix(note, noiseFloor({ seconds: 1, seed: 109, levelDbfs: -50 }));
     const frame = frameOf(detector, dirty);
-    // The note has decayed to about −35 dBFS by the time this frame is taken,
-    // so the signal-to-noise ratio here is around 15 dB, not 50.
+    // The note has decayed by this frame, so the SNR is about 15 dB, not 50.
     const estimate = detector.analyse(frame);
     expect(estimate.frequencyHz).not.toBeNull();
     expect(Math.abs(cents(estimate.frequencyHz as number, 196))).toBeLessThan(10);
     expect(estimate.clarity).toBeGreaterThan(0.9);
   });
 
-  // The limit measured rather than hoped for: at about 5 dB the detector stops
-  // finding it. What matters is which way it fails — a wrong frequency with a
-  // confident clarity would be displayed to the player as a note they did not
-  // play, whereas null is something the gate above can simply not show.
+  // What matters is how it fails: a confident wrong frequency would show the
+  // player a note they did not play, whereas null is simply not shown.
   it('gives up rather than guessing once the room is as loud as the note', () => {
     const note = pluckedString({ frequencyHz: 196, seconds: 1, seed: 107, amplitude: 0.3 });
     const buried = mix(note, noiseFloor({ seconds: 1, seed: 109, levelDbfs: -30 }));
@@ -108,12 +100,7 @@ describe('finding the pitch of a plucked string', () => {
 describe('the octave the fundamental is not in', () => {
   const detector = new PitchDetector({ sampleRate: DEFAULT_SAMPLE_RATE });
 
-  /**
-   * The defect the correction exists for, in its purest form: harmonics two
-   * through eight and no fundamental at all. A spectral peak picker reads the
-   * octave above; the tuner measured a violin G♯3 doing exactly this with a
-   * fundamental at 0.064 of its second partial.
-   */
+  // Harmonics two to eight with no fundamental: a naive picker reads the octave above.
   it('reports the fundamental of a tone that does not contain one', () => {
     const f0 = 196;
     const partials = [2, 3, 4, 5, 6, 7, 8].map((k) =>
@@ -123,10 +110,8 @@ describe('the octave the fundamental is not in', () => {
     expect(Math.abs(cents(estimate.frequencyHz as number, f0))).toBeLessThan(5);
   });
 
-  // The other side of the same guard. A pure tone is periodic at its own
-  // period and at every multiple of it, so a correction that always preferred
-  // the longer period would drag it down an octave for nothing. That is what
-  // OCTAVE_CHECK_FLOOR is holding back.
+  // A pure tone is also periodic at every multiple of its period, so an
+  // over-eager correction would halve it. OCTAVE_CHECK_FLOOR prevents that.
   it('leaves a perfectly periodic tone where it is rather than halving it', () => {
     for (const hz of [110, 220, 440]) {
       const estimate = detector.analyse(
@@ -164,10 +149,8 @@ describe('frames with no note in them', () => {
 });
 
 describe('a detector reused across a stream', () => {
-  // The scratch buffers are shared between calls, which is what keeps a frame
-  // allocation-free and is exactly how state leaks from one frame into the
-  // next. An answer that depends on what was analysed before it would be a
-  // detector that disagreed with itself on a replay of the same recording.
+  // Scratch buffers are shared between calls, which is how state could leak
+  // from one frame into the next.
   it('gives the same answer for a frame whatever it analysed before it', () => {
     const detector = new PitchDetector({ sampleRate: DEFAULT_SAMPLE_RATE });
     const a = frameOf(detector, pluckedString({ frequencyHz: 110, seconds: 1, seed: 301 }));
@@ -183,8 +166,7 @@ describe('a detector reused across a stream', () => {
 });
 
 describe('a rate the detector did not choose', () => {
-  // Everything tuned in this detector is a ratio, so changing the rate must
-  // move the frame size and nothing else. A browser decides this, not us.
+  // Everything tuned here is a ratio, so the rate should move only the frame size.
   it('reads the same note at 48 kHz as at 44.1 kHz', () => {
     for (const rate of [44_100, 48_000]) {
       const detector = new PitchDetector({ sampleRate: rate });
@@ -195,10 +177,8 @@ describe('a rate the detector did not choose', () => {
     }
   });
 
-  // A frame too small for the range is the failure that does not announce
-  // itself: clamping the longest lag to the window leaves a detector that
-  // searches down to 350 Hz while claiming 27, and every bass note simply
-  // comes back null.
+  // Clamping silently would leave a detector that claims 27 Hz but returns
+  // null for every bass note.
   it('refuses a frame too small for the lowest note it was asked about', () => {
     expect(() => new PitchDetector({ sampleRate: 44_100, frameSize: 256 }))
       .toThrow(/cannot hold a period of 27 Hz/);

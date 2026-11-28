@@ -40,7 +40,7 @@ describe('realising numerals', () => {
   it('raises the leading tone when a minor key asks for a major dominant', () => {
     const cm = findKey('C_minor');
     // Degree 5 of C natural minor is G; a major triad there spells the B
-    // natural that makes it a dominant, without the key having to say so.
+    // natural without the key carrying it.
     expect(names(realizePitches(cm, numeral(5, 'maj')))).toEqual(['G', 'B', 'D']);
     expect(names(realizePitches(cm, numeral(5, 'dom7')))).toEqual(['G', 'B', 'D', 'F']);
     // And the modal minor v is still available when it is wanted.
@@ -78,8 +78,7 @@ describe('spelling invariants across every key', () => {
     }
   });
 
-  // Cross-checks the numeral layer against the chord layer: two modules that
-  // derived the same chord by different routes have to agree.
+  // Two modules deriving the same chord by different routes must agree.
   it('produces chords that identifyChord reads back as the intended quality', () => {
     for (const key of ALL_KEYS) {
       const table = key.mode === 'major' ? DIATONIC_TRIADS.major : DIATONIC_TRIADS.minor;
@@ -121,10 +120,8 @@ describe('how a numeral is written', () => {
     expect(numeralText(numeral(5, 'dom7', { appliedTo: 5 }))).toBe('V7/V');
   });
 
-  // The figure and the chord that sounds are decided in two places: figures()
-  // clamped the inversion, voiceChord() takes it modulo the number of tones.
-  // Out of range they disagreed, and a negative one indexed off the end of the
-  // figure table and printed the word "undefined".
+  // `figures()` and `voiceChord()` decide the figure and the sounding chord
+  // separately, so out-of-range inversions must agree in both.
   it('figures an out-of-range inversion as the chord that actually sounds', () => {
     const triad = numeral(1, 'maj', { inversion: 3 });
     expect(numeralText(triad)).toBe('I');
@@ -134,9 +131,8 @@ describe('how a numeral is written', () => {
     expect(numeralText(numeral(5, 'dom7', { inversion: -1 }))).toBe('V42');
   });
 
-  // figures() routes sixths, suspensions and extended chords through the
-  // suffix instead of the figure tables. That branch had no test: gutting it to
-  // return '' left the whole suite green.
+  // `figures()` routes sixths, suspensions and extended chords through the
+  // suffix rather than the figure tables.
   it('names the inversion of a chord that has no figures of its own', () => {
     expect(numeralText(numeral(5, 'sus4'))).toBe('Vsus4');
     expect(numeralText(numeral(5, 'sus4', { inversion: 1 }))).toBe('Vsus4 inv1');
@@ -144,9 +140,8 @@ describe('how a numeral is written', () => {
     expect(numeralText(numeral(1, 'min6', { inversion: 3 }))).toBe('iadd6 inv3');
   });
 
-  // The triad prints I+, so the seventh built on it should not quietly shed the
-  // sign: aug7 was routed into the seventh figures by family and came out as
-  // I7, which is a plain dominant seventh and a different chord.
+  // The triad prints I+, so its seventh must keep the sign; I7 would be a
+  // plain dominant seventh.
   it('keeps an augmented chord augmented whatever its size', () => {
     expect(numeralText(numeral(1, 'aug'))).toBe('I+');
     expect(numeralText(numeral(1, 'aug7'))).not.toBe(numeralText(numeral(1, 'dom7')));
@@ -186,9 +181,8 @@ describe('how a numeral is written', () => {
 });
 
 describe('numerals that must be unambiguous as a prompt', () => {
-  // A figure describes an interval above the bass and leaves quality to the
-  // key, which is why maj7 and dom7 sharing I7 is correct for analysis. An
-  // added sixth is not a figure at all, so reusing the glyph collides outright.
+  // A figure leaves quality to the key, but an added sixth is not a figure,
+  // so reusing the glyph collides outright.
   it('distinguishes a first-inversion triad from an added-sixth chord', () => {
     expect(numeralText(numeral(1, 'maj', { inversion: 1 }))).toBe('I6');
     expect(numeralText(numeral(1, 'maj6'))).toBe('Iadd6');
@@ -204,12 +198,8 @@ describe('numerals that must be unambiguous as a prompt', () => {
     expect(numeralText(numeral(5, 'dom7'))).toBe('V7');
   });
 
-  // An earlier version of this test accepted maj7 and dom7 both printing I7,
-  // on the argument that a figure leaves quality to the key. That argument is
-  // wrong where it matters: IV7 in a major key is ambiguous between the
-  // diatonic IVmaj7 and a borrowed dominant, and the template corpus contains
-  // both — so the key resolves nothing and a progression exercise asking what
-  // each chord is doing cannot mark the answer. A major seventh is marked now.
+  // A major seventh is marked: IV7 in major is ambiguous between IVmaj7 and
+  // a borrowed dominant, and the template corpus contains both.
   it('gives every chord type on one degree a numeral of its own', () => {
     const seen = new Map<string, string>();
     for (const type of CHORD_TYPES) {
@@ -228,10 +218,8 @@ describe('numerals that must be unambiguous as a prompt', () => {
   });
 
   it('never prints a chord member as a figure a triad inversion already uses', () => {
-    // Every triad and every inversion, not just a major one in root position:
-    // the diminished and augmented triads carry a quality sign and the minor
-    // one is lowercase, so each has its own three figures to collide with, and
-    // a chord member can collide from any inversion rather than only the first.
+    // Every triad and inversion: quality signs and lowercase give each its own
+    // figures to collide with.
     const triadFigures = new Map<string, string>();
     for (const type of CHORD_TYPES) {
       if (type.family !== 'triad') continue;
@@ -242,7 +230,7 @@ describe('numerals that must be unambiguous as a prompt', () => {
         );
       }
     }
-    // A rule that silently guards nothing is worse than no rule.
+    // Otherwise this rule guards nothing.
     expect([...triadFigures.keys()]).toEqual(
       ['I', 'I6', 'I64', 'i', 'i6', 'i64', 'io', 'io6', 'io64', 'I+', 'I+6', 'I+64'],
     );

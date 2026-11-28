@@ -199,7 +199,10 @@ export class Synth {
     return context;
   }
 
-  /** The one `AudioContext`, shared with capture so both use one clock (ADR 0014, ADR 0049). */
+  /**
+   * The output's `AudioContext`. Capture holds its own, at the device's rate
+   * (ADR 0049's 18 October correction: there are two contexts).
+   */
   get audioContext(): AudioContext | null {
     return this.context;
   }

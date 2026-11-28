@@ -191,3 +191,47 @@ risk this record raised is closed by measurement rather than by argument. One
 recording still splits and was left failing rather than widening the rule to
 fit six files — which is the index's fifth convention declining to be
 measured through a sample of one library.
+
+## Addendum, 28 November 2026 — two measured corrections to where a note's pitch is read from
+
+Lifted out of `listen.ts` ahead of a comment cut, because the measurements
+lived only there. The code and its tests are unchanged; what was unrecorded is
+why each bound exists and what went wrong without it.
+
+Deciding that an attack is a note is this record's subject; *reading* that
+note then needs a window, and the window has two bounds that were each wrong
+once.
+
+**The skip past the attack is capped at the attack's own length.** A plucked or
+struck note is inharmonic for its first few tens of milliseconds, so the read
+starts after the attack — originally a fraction of the segment. That made the
+**last** note of every take read against when the player stopped recording: it
+has no next onset to end it, so its span runs to the end of the tape, and a
+quarter of *that* is not a property of the note. At a second of run-on the skip
+landed past the decay and every frame after it was gated as silence, so **the
+same note read correctly or not at all depending on how long the take went
+on**. The reason the skip exists is a physical duration, so the cap is that
+duration; the fraction now only keeps a sixteenth from being skipped whole.
+
+**The window is at least one analysis frame, and may read past the segment's
+end.** `frameSizeFor` is 8192 samples at 44.1 kHz — 186 ms — because the
+detector has to resolve a 30 Hz fundamental. A segment shorter than that fits
+no frame, so the loop never ran and the note came back with no pitch,
+*silently, and indistinguishably from one nobody played*. Measured on recorded
+piano, where it is the difference between hearing nothing and hearing the note:
+a hammer strike produces several flux peaks, so one struck note is cut into
+several short segments and every one was unpitchable.
+
+**Reading on past the segment is a statement about the segmentation, not about
+the pitch** — which is what makes it defensible under this record. A segment
+shorter than one frame is not a note, because nothing that short can be
+played, so the audio beyond it belongs to the same sound. Where segments are
+real and merely fast, this reads into the next note; that is the honest cost,
+and it is why the frame is a **floor** rather than a window.
+
+**What this adds.** This record decides which attacks become notes. These two
+bounds decide whether a note that survived that decision can be read at all,
+and both failures are silent: a pitchless note and a note gated as silence look
+identical to one nobody played. The seam [0047](0047-hearing-nothing-and-not-hearing-are-different-answers.md)
+draws — *heard nothing* versus *could not grade* — sits downstream of both, and
+neither of these failures reaches it as anything but an absence.

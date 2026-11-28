@@ -166,3 +166,38 @@ The same note supplies what the Consequences call for and admit they lack — th
 claim that round-trip latency is "of that order" is now backed by published
 loopback measurements rather than by general knowledge, and it holds for wired
 paths while Bluetooth is considerably worse.
+
+## Addendum, 28 November 2026 — the 60 ms horizon assumes a clock that has started, and a device that stayed open
+
+Lifted out of a code comment rather than discovered: the argument lived only
+in `synth.ts` and was about to thin under a comment cut. The behaviour it
+describes is in the code and tested; what was unrecorded is **why**.
+
+**The first-note defect.** A user reported that the first sound a page makes
+loses its first note — the second note of an interval plays, the first does
+not, and pressing *play it again* fixes it. The cause sits exactly where this
+record's horizon does. A context built inside a click reports `running` with
+`currentTime` at **exactly 0**, so the suspended-context branch never fires,
+and `currentTime + 0.06` is then a moment 60 ms after zero that passes while
+the device is still opening. Later attacks are scheduled far enough out to
+survive, which is why only the first goes missing.
+
+**So the horizon is keyed on the clock, not on a flag.** A context whose clock
+reads zero has not begun, whatever the rest of the object believes, and a
+"have we played yet" boolean would be a second opinion about the same
+question. The asymmetry decides it: late is recoverable, missing is not, so
+the cold case takes the whole device-opening budget rather than a beat.
+
+**And a started clock is not a device that stayed open**, which the first fix
+missed. The output stream closes again after a stretch of silence and costs
+the same wait to re-open, so the symptom returns as a first tone missing its
+attack *after a pause*. The condition is therefore "cold" rather than
+"unstarted" — zero clock **or** quiet for longer than `QUIET_BEFORE_COLD`.
+
+**What this adds to the record above.** 0014 says every scheduled time is
+`context.currentTime + 0.06` on the output clock, and that is still the rule.
+What it did not say is that the rule has a precondition — a clock that is
+running *and* a device that is open — and that both failures present to a
+learner as a missing note rather than as a late one. Anybody changing the
+horizon should know it is sized for the ordinary case and deliberately
+abandoned for the cold one.

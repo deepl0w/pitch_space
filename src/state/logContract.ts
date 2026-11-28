@@ -2,16 +2,8 @@ import { expect, it } from 'vitest';
 import type { Log } from './persistence';
 
 /**
- * What every {@link Log} promises, asked of each implementation in turn.
- *
- * There are two of them — one in memory and one over IndexedDB — and the
- * memory one is what the app falls back to when a device will not open a
- * database. A fallback that behaves differently from the thing it replaces is
- * not a fallback, so the promises are written once here and the two
- * implementations are each made to keep them.
- *
- * Not a test file: it exports a suite rather than declaring one, so it is
- * imported by the tests that run it and never collected on its own.
+ * What every {@link Log} promises, run against each implementation so the
+ * in-memory fallback behaves like IndexedDB. Exports a suite; not collected on its own.
  */
 
 /** The smallest record either implementation will store. */
@@ -60,8 +52,7 @@ export function logContract(make: () => Log<TestRecord>): void {
   });
 
   it('returns the records oldest first', async () => {
-    // The interface says so, and the progress store reads a history in the
-    // order it means to show it.
+    // The progress store relies on this order.
     const log = make();
     for (const [id, at] of [['a', 10], ['b', 20], ['c', 30]] as const) {
       await log.append(record(id, at));

@@ -6,17 +6,7 @@ import {
   type ChordExercise, type ChordResponse, type ChordSettings,
 } from './chords';
 
-/**
- * Name the quality of a chord, from twenty-four types, on any root.
- *
- * Separate from progression identification on purpose, and the split is
- * what lets both stay answerable. There the question is what a chord is
- * *doing* in a key and the answer is a numeral; here it is what the chord
- * *is*, with no key to be in. A progression exercise that also asked for
- * qualities would need a palette of thirty buttons, which is why it
- * reduces every seventh to its triad and leaves this question to this
- * exercise.
- */
+/** Name the quality of a chord on any root; progressions ask what a chord does, this asks what it is. */
 export const chordIdentification = defineExercise<
   ChordSettings, ChordExercise, ChordResponse
 >({
@@ -24,8 +14,7 @@ export const chordIdentification = defineExercise<
   name: 'Chord identification',
   description: 'Hear or read a chord and name its quality.',
   presentations: ['listen', 'read'],
-  // Exact: an item is a projection of a setting, so narrowing to one
-  // is invertible rather than approximate. See ExerciseSpec.prefer.
+  // Exact: an item is a projection of a setting. See ExerciseSpec.prefer.
   aims: 'exact',
   settings: chordSettingsSchema,
   generate: generateChord,
@@ -33,7 +22,6 @@ export const chordIdentification = defineExercise<
   grade: gradeChord,
   Prompt: ChordPrompt,
   questionScore: chordQuestionSpec,
-  // The answer's stave goes inside the sound box, in place of the wave.
   staves: 'answer-in-prompt',
   answerScore: chordScoreSpec,
 });

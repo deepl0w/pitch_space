@@ -1,20 +1,9 @@
 /**
- * An AudioContext that records instead of sounding.
+ * An AudioContext that records instead of sounding, since neither node nor
+ * jsdom implements Web Audio. Scheduled notes become numbers a test can check.
  *
- * Neither node nor jsdom implements Web Audio, so the one piece of the app
- * whose whole job is to stop making noise could not be asked whether it had.
- * Notes are scheduled into the future against the audio clock, which is what
- * makes leaving a screen leave sound behind — and also what makes it checkable
- * without listening, because "is anything still due to sound after this
- * moment" is a question about numbers.
- *
- * The clock is a test's to move. A real context's clock does not advance while
- * it is suspended and does advance once the hardware starts, and the gap
- * between those two is where notes scheduled against a stale `currentTime` go
- * missing — so `resumeCost` exists to reproduce exactly that.
- *
- * Only the surface `Synth` uses is implemented, and `connect` returns its
- * destination so the chaining in `scheduleNote` works.
+ * The clock is the test's to move; `resumeCost` reproduces the gap between a
+ * suspended clock and started hardware. Only the surface `Synth` uses exists.
  */
 
 export interface RecordedOscillator {
@@ -42,18 +31,13 @@ export interface RecordedGain {
 }
 
 /**
- * A note played from a recording rather than synthesised.
- *
- * Recorded separately from oscillators because the thing worth asserting is
- * *which* of the two sounded: the scheduler chooses per note, so a passage
- * that crosses the edge of a pack's range is partly sampled and partly
- * synthesised, and no count of oscillators alone can say so.
+ * A note played from a recording rather than synthesised, recorded separately
+ * so a test can say which of the two sounded.
  */
 export interface RecordedSample {
   /**
-   * The MIDI number of the recording that was played, from its buffer, or
-   * null for a buffer the engine made rather than decoded — the silence it
-   * warms the output stream with. `samples()` filters those out.
+   * The MIDI number of the recording played, or null for a buffer the engine
+   * made (the warm-up silence). `samples()` filters those out.
    */
   midi: number | null;
   /** The rate it was played at, which is how it reaches another semitone. */
@@ -143,30 +127,14 @@ function makeOscillator() {
 }
 
 /**
- * A decoded buffer, carrying only what a test needs to recognise it.
- *
- * `decodeAudioData` is handed the encoded bytes of one note and returns
- * this; the `midi` is stamped on by `decodeAudioData` from a counter the
- * caller sets, because a fake has no decoder and the identity of the note
- * is the only property any assertion here is about.
- */
-/**
- * `midi` is null for a buffer the engine made rather than decoded — the
- * silence it warms the output with. A decoded buffer always knows which
- * note it is, which is what makes "which voice sounded" assertable.
+ * A decoded buffer, carrying only what a test needs to recognise it. `midi` is
+ * null for a buffer the engine made rather than decoded (the warm-up silence).
  */
 interface FakeBuffer {
   midi: number | null; duration: number; sampleRate: number; length: number;
 }
 
-/**
- * What the next `getByteFrequencyData` will report, per band.
- *
- * A fake has no spectrum to compute, and what a test about the visualiser
- * needs is that the levels the output reports are the levels that reach the
- * drawing — so the levels are set rather than synthesised, the same
- * reasoning as `decodeAs`.
- */
+/** What the next `getByteFrequencyData` will report, per band; set, not computed. */
 let bands: number[] = [];
 
 export function spectrumReads(levels: readonly number[]): void {
@@ -204,11 +172,8 @@ export function buffersAllocated(): readonly { length: number; sampleRate: numbe
 let nextDecodedMidi = 0;
 
 /**
- * What the next `decodeAudioData` will call itself.
- *
- * `loadPack` decodes a pack's notes in table order, so a test that sets
- * this to the table's first MIDI number gets buffers that identify
- * themselves correctly without the fake having to decode anything.
+ * The MIDI numbers the next `decodeAudioData` calls will report, in order
+ * (`loadPack` decodes in table order).
  */
 export function decodeAs(midis: readonly number[]): void {
   decodeQueue = [...midis];
@@ -231,10 +196,8 @@ function makeBufferSource() {
     get buffer() { return buffer; },
     set buffer(next: FakeBuffer | null) {
       buffer = next;
-      // `null` is a buffer the engine made rather than decoded — the warm-up
-      // silence — and `-1` is a source that was never given one at all. The
-      // two are different states and only the first is filtered from
-      // `samples()`, so a source with no buffer still shows up as a fault.
+      // `null` is the engine's warm-up buffer; `-1` means no buffer was given,
+      // which stays visible in `samples()` as a fault.
       record.midi = next === null ? -1 : next.midi;
     },
     playbackRate: {
@@ -263,12 +226,8 @@ class FakeAudioContext {
 
   get currentTime() { return clock; }
 
-  /*
-    A real rate, because the engine computes buffer lengths from it and a
-    missing one turns those into `NaN` — which allocates a zero-length
-    buffer and warms nothing, silently. 48 kHz is what Chrome reports on
-    the machines this was measured on.
-  */
+  // A real rate: the engine computes buffer lengths from it, and a missing one
+  // silently yields zero-length buffers.
   readonly sampleRate = 48_000;
 
   createGain() { return makeGain(); }
@@ -277,33 +236,16 @@ class FakeAudioContext {
 
   createBufferSource() { return makeBufferSource(); }
 
-  /*
-    Real enough to be wired: the engine sets `fftSize` and reads
-    `frequencyBinCount` off it, and connects it between the master and the
-    destination. A stub returning `{}` would let every one of those pass
-    and still leave the chain broken.
-  */
+  // Real enough to be wired: the engine sets `fftSize` and reads `frequencyBinCount`.
   createAnalyser() { return makeAnalyser(); }
 
-  /*
-    Empty rather than allocated: nothing reads these samples. The engine
-    uses it for one thing — a buffer of silence handed to the output so the
-    stream is carrying something before the first note needs it — and what
-    a test can check about that is that it was made and started, not what
-    was in it.
-  */
+  // Empty: only that the warm-up buffer was made and started is checked.
   createBuffer(channels: number, length: number, sampleRate: number): FakeBuffer {
     buffersMade.push({ channels, length, sampleRate });
     return { midi: null, duration: length / sampleRate, sampleRate, length };
   }
 
-  /*
-    No decoder: the bytes are not examined. What comes back identifies
-    itself as the next note in the queue a test set with `decodeAs`,
-    which is the only thing an assertion about *which voice sounded*
-    needs. A fake that pretended to decode would be a second audio
-    codec in the test suite.
-  */
+  // No decoder: the result identifies itself as the next note queued by `decodeAs`.
   decodeAudioData(_bytes: ArrayBuffer): Promise<FakeBuffer> {
     const midi = decodeQueue.length > 0 ? decodeQueue.shift()! : nextDecodedMidi++;
     return Promise.resolve({ midi, duration: 3, sampleRate: 44_100, length: 132_300 });
@@ -311,15 +253,11 @@ class FakeAudioContext {
 
   resume() {
     recording.resumed += 1;
-    // Settled on a later turn, because a real one is. Advancing the clock
-    // here instead would close the very gap this exists to model: the caller
-    // that does not await `resume` reads `currentTime` *before* the hardware
-    // starts, and a synchronous fake would hand it the post-start reading no
-    // real browser could have given it.
+    // Settled on a later turn, like a real one: a caller that does not await
+    // `resume` must read the pre-start clock.
     return Promise.resolve().then(() => {
       this.state = 'running';
-      // Starting the hardware takes real time, and the clock has moved on by
-      // the time the first sample is played.
+      // Starting the hardware takes real time.
       clock += resumeCost;
     });
   }
@@ -366,15 +304,8 @@ export function audioClock(): number {
 }
 
 /**
- * The recorded notes that sounded — never the silence the engine warms the
- * output with.
- *
- * That warm-up is a buffer source like any other and would be counted as a
- * note by every case that asks what was played, which is most of them. It
- * is told apart by having no `midi`: the engine *made* it rather than
- * decoding it from a pack, and a decoded buffer always knows which note it
- * is. Filtered here rather than in each case, because a test about the
- * warm-up should be the only one that has to know it exists.
+ * The recorded notes that sounded, never the engine's warm-up silence (told
+ * apart by having no `midi`).
  */
 export function samples(): RecordedSample[] {
   return recording.samples.filter((sample) => sample.midi !== null);
@@ -408,11 +339,8 @@ export function audioClosed(): boolean {
 }
 
 /**
- * Oscillators still due to sound after `time`.
- *
- * One that was never told to stop counts, because that is the exact shape of
- * the leak: a note scheduled into the future outlives the screen that asked
- * for it.
+ * Oscillators still due to sound after `time`. One never told to stop counts:
+ * that is the shape of the leak.
  */
 export function soundingAfter(time: number): RecordedOscillator[] {
   return recording.oscillators.filter((o) => o.stoppedAt === null || o.stoppedAt > time);

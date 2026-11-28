@@ -2,18 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The README's "not built yet" section, for the tests that check it.
+ * The README's "not built yet" section, shared by the node and jsdom tests
+ * that check it so there is one reader.
  *
- * Shared because the claims in that section are not all decidable from one
- * place. Most are facts about files, and `src/architecture.test.ts` asks
- * them under node; one is about whether a control is *offered*, which can
- * only be answered by mounting the screens under jsdom. Two environments,
- * one section, and a second copy of this reader would be free to drift from
- * the first — which is the failure the section itself keeps having.
- *
- * From the working directory rather than `import.meta.url`, for the reason
- * `stylesheet.ts` gives: under jsdom the global `URL` resolves against the
- * document base and the module specifier is not a `file:` URL.
+ * Read from the working directory, not `import.meta.url`, because under
+ * jsdom the module specifier is not a `file:` URL (see `stylesheet.ts`).
  */
 export function notBuiltSection(): string {
   const source = readFileSync(join(process.cwd(), 'README.md'), 'utf8');

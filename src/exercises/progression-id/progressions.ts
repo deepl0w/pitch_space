@@ -18,40 +18,12 @@ import type {
 } from '../types';
 
 /**
- * Name each chord of a progression by what it is doing in the key.
+ * Name each chord of a progression by its roman numeral in the key.
  *
- * The answer is a roman numeral — a degree and a quality — and not a
- * voicing. That is the whole design constraint here, and everything below
- * follows from it.
- *
- * **Inversions are off.** A numeral with figures is a different answer from
- * the same numeral without them, so admitting inversions would turn a
- * palette of seven buttons into one of thirty and change the question from
- * "what is this chord doing" to "what is this chord doing and which note is
- * in the bass". Both are worth asking; they are not the same exercise, and
- * the second is unanswerable by ear for most learners at the point they can
- * do the first. The generator is told `allowInversions: false` rather than
- * the grader being told to ignore them, because a staff showing a figure the
- * user was never asked for would be marking its own answer as incomplete.
- *
- * **Borrowed chords are a setting, on the same terms as applied
- * dominants.** They were hardwired off, and the reason given was that they
- * are reachable only by numerals outside the mode's diatonic set, so a
- * palette that grew whenever the generator reached outside it would
- * announce the answer by its own shape. That is the right objection to a
- * palette that tracks the seed, and it is not an objection to a setting:
- * turning one on extends the palette for *every* question rather than only
- * the ones that use it, which is the difference between a harder exercise
- * and a tell. Applied dominants already worked this way.
- *
- * What the flag cost while it was hardwired was the last two templates no
- * query could reach — the iv in rhythm changes and the ♯iv°7 in jazz
- * blues, which `catalogues.test.ts` names and asks `candidateTemplates`
- * about directly. With this they are reachable, and the corpus is whole.
- *
- * A test asserts the containment both ways: every numeral the generator
- * produces is in the palette, and the palette does not depend on what this
- * particular seed produced.
+ * Inversions are off at generation: figures would multiply the palette and
+ * change the question. Borrowed chords and applied dominants extend the
+ * palette for every question when on, so the palette never tracks the seed
+ * and cannot give the answer away.
  */
 
 /** The modes this exercise can serve, for its field and its coercion alike. */
@@ -65,20 +37,7 @@ export const CLEFS: readonly Clef[] = ['treble', 'bass'];
 export interface ProgressionSettings extends BaseSettings {
   /** Which keys to draw from. Empty is every key this exercise can use. */
   keys: readonly string[];
-  /**
-   * Which traditions to draw progressions from. Empty means all of them.
-   *
-   * This and the four switches below replaced a single `grade` dial, and
-   * the dial is what was wrong rather than its range. One number gated
-   * six unrelated things — which templates, which chords were in the
-   * vocabulary, sevenths at cadences, the Picardy third, sevenths on
-   * applied dominants and the Neapolitan — so a learner who wanted to
-   * drill twelve-bar blues had to accept half-diminished predominants
-   * along with it, and one who wanted sevenths had to accept whatever
-   * else grade 4 happened to include. None of those implications was
-   * ever claimed by anyone; they are what you get when a list of
-   * features is sorted and the sort becomes the only way in.
-   */
+  /** Which traditions to draw progressions from. Empty means all of them. */
   styles: readonly StyleTag[];
   /** ii7, V7, iiø7, and a seventh on a cadential or applied dominant. */
   sevenths: boolean;
@@ -88,47 +47,16 @@ export interface ProgressionSettings extends BaseSettings {
   picardy: boolean;
   /** The Neapolitan sixth. */
   neapolitan: boolean;
-  /**
-   * How long the progression is, asked for directly.
-   *
-   * Its own control rather than a consequence of the grade. The dial
-   * used to decide both, so a learner who wanted six bars picked "3",
-   * got eight, and was told afterwards — and moving to "4" changed
-   * something invisible while the bar count stayed the same. A setting
-   * whose only concrete fact is not the one that tracks it teaches the
-   * user to stop touching it.
-   *
-   * The generator always supported any length; nothing but this field
-   * was missing.
-   */
+  /** How many bars the progression lasts. */
   bars: number;
   modes: readonly Mode[];
-  /**
-   * Extends the palette with V/x.
-   *
-   * Says what it does, which it did not until ADR 0017: the generator flag
-   * behind it used to gate only the pass that *added* applied dominants, so
-   * a template written with one was quoted anyway and `V/IV` arrived from
-   * grade 7 with the setting off. The control was therefore honest at
-   * difficulties 1 to 3 and dishonest at 4 and 5. It excludes now.
-   */
+  /** Extends the palette with V/x. The generator excludes them when off (ADR 0017). */
   appliedDominants: boolean;
-  /**
-   * Whether the generator may reach into the parallel mode.
-   *
-   * Extends the palette for every question while it is on, the same way
-   * applied dominants do, so it is a harder exercise and not a tell.
-   */
+  /** Whether the generator may reach into the parallel mode; extends the palette when on. */
   borrowed: boolean;
   /**
    * Let the close be any of the five cadence types rather than whatever the
-   * phrase plan asks for.
-   *
-   * ADR 0011 left three templates unreachable on the default path because
-   * the planner only ever asks for a half cadence or a perfect authentic
-   * one. This is the setting that reaches the other three, and it is a
-   * teaching setting as much as a coverage one: a learner who only ever
-   * hears V-I never learns to hear a deceptive close as deceptive.
+   * phrase plan asks for. Reaches the templates ADR 0011 left unreachable.
    */
   varyCadence: boolean;
   clef: Clef;
@@ -143,15 +71,7 @@ export interface ProgressionExercise extends ExerciseBase {
   readonly voicings: readonly (readonly Pitch[])[];
   /**
    * How long each chord lasts, in bars. One per numeral.
-   *
-   * Carried because the generator decides it and the exercise used to
-   * throw it away. A template's chords fill its bars, and a template
-   * may put two of them in one bar — the ii–V before a final tonic is
-   * the commonest shape in the catalogue and thirty of its steps are
-   * half-bar ones. Played and drawn as though every chord were a whole
-   * bar, a four-bar progression with five chords is heard as five bars,
-   * which is what a user reported: *"they sound like there's an extra
-   * bar"*. There was.
+   * A template may put two chords in one bar, so this is not always 1.
    */
   readonly barsPer: readonly number[];
   readonly cadence: CadenceType | null;
@@ -168,12 +88,7 @@ export interface ProgressionResponse {
   latencyMs?: number;
 }
 
-/**
- * The lengths worth offering. The generator takes any of them — checked
- * from two to sixteen bars, every one generating cleanly — so this list is
- * a judgement about what is useful to practise and not a limit of the
- * engine.
- */
+/** The lengths offered. A judgement about usefulness, not an engine limit. */
 export const BAR_CHOICES = [2, 4, 6, 8, 12, 16] as const;
 
 /** Every tradition the corpus is tagged with, in the order they are offered. */
@@ -208,51 +123,19 @@ const ALL_CADENCES: readonly CadenceType[] = ['PAC', 'IAC', 'HC', 'DC', 'PC'];
  * Every numeral the generator can produce in a mode, as a triad, with the
  * mode's own chords first in degree order.
  *
- * **Written out and locked by a test rather than derived.** Three
- * assumptions about where chords come from were wrong in a row, and each
- * one shipped a palette that could not answer its own question — most
- * usefully that `allowAppliedDominants` and `allowBorrowed` gated only the
- * passes that *added* those chords and let the corpus quote them anyway.
- * ADR 0017 made both flags exclude, so this list is now the short one it
- * always looked like it should be; before that fix it also had to carry a
- * borrowed `iv` and a `V/IV` that arrived with both flags off.
- *
- * The honest source is the generator, enumerated and asserted against on
- * every run. A palette that drifts behind it fails the containment test;
- * it cannot fail quietly.
- *
- * One palette per mode rather than per grade, though the reachable
- * set does grow with grade. A palette listing exactly what this grade
- * can produce would say how many chords are in play before the user had
- * named one.
- *
- * Every entry is reachable: the minor `v` is *not* here, because the modal
- * minor dominant is a style flag this exercise never sets, and an option
- * that can never be right is a control that lies about what it offers.
+ * Written out rather than derived, and held to the generator by a
+ * containment test (ADR 0017). One palette per mode, so it never reveals how
+ * many chords are in play. The minor `v` is absent because nothing here can
+ * produce it.
  */
 const PALETTE: Record<Mode, readonly string[]> = {
   major: ['I', 'ii', 'iii', 'IV', 'V', 'vi'],
-  // The Picardy third is reachable in minor without borrowing: raising the
-  // leading tone is how a minor key cadences rather than a loan from
-  // elsewhere.
+  // Raising the leading tone is how minor cadences, so the Picardy third
+  // needs no borrowing.
   minor: ['i', 'III', 'iv', 'V', 'VI', 'VII', 'I'],
 };
 
-/**
- * What the diminished-triads setting adds.
- *
- * These sat in the base palette, which was right while a grade dial
- * decided them: the palette was deliberately blind to the grade, so it
- * listed vii° always and the generator produced it only above grade 6.
- * Measured, that left one button on screen that no setting could make
- * the right answer — the single over-listing this exercise had, and the
- * reason the schedule's item list could not promise an exact count.
- *
- * With a switch of its own there is nothing to be blind about. The
- * palette grows when the user turns diminished chords on, the same way
- * it grows for sevenths and borrowing, and the exercise stops offering
- * a chord it will not set.
- */
+/** What the diminished-triads setting adds. */
 const DIMINISHED: Record<Mode, readonly string[]> = {
   major: ['viio'],
   minor: ['iio', '#viio'],
@@ -261,18 +144,8 @@ const DIMINISHED: Record<Mode, readonly string[]> = {
 /**
  * What the applied-dominant setting adds.
  *
- * V/I is just V, and in major V/vii would tonicise a diminished triad,
- * which is not a key anything modulates to. **In minor the seventh degree
- * is not diminished** — it is the subtonic, a major triad, and tonicising
- * it is how a minor key reaches its relative major. `V/VII` was missing
- * here for one commit too many because the major-mode reason was applied
- * to a mode it is not true of.
- *
- * Found by sweeping the settings a user can set rather than the ones the
- * containment test swept. It was reachable in minor with applied dominants
- * at sixteen bars from grade 4 — so the generator asked for a chord with
- * no button under it, and a listener who named it correctly had no way to
- * say so.
+ * In major, V/vii would tonicise a diminished triad; in minor the seventh
+ * degree is the major subtonic, so V/VII belongs.
  */
 const APPLIED: Record<Mode, readonly string[]> = {
   major: ['V/II', 'V/III', 'V/IV', 'V/V', 'V/VI'],
@@ -281,13 +154,7 @@ const APPLIED: Record<Mode, readonly string[]> = {
 
 /**
  * What the borrowed-chord setting adds: the parallel mode's chords.
- *
- * Major borrows from minor, which is the common direction and the larger
- * list. Minor borrows the major fourth, and both modes reach the
- * Neapolitan. Enumerated from the generator over the whole settings space
- * rather than reasoned out, for the reason ADR 0017 records: three
- * assumptions in a row about where chords come from were wrong, and each
- * shipped a palette that could not answer its own question.
+ * Enumerated from the generator rather than reasoned out (ADR 0017).
  */
 const BORROWED: Record<Mode, readonly string[]> = {
   major: ['iv', 'iio', 'bII', 'bVI', 'bVII'],
@@ -295,14 +162,8 @@ const BORROWED: Record<Mode, readonly string[]> = {
 };
 
 /**
- * What only the two together reach, which is one template's worth.
- *
- * Jazz blues is twelve bars, carries a ♯iv°7 and a ii–V of IV, and is
- * excluded by either flag alone — so these two numerals need both open and
- * belong to neither list. A conjunction is worth the awkwardness of a
- * third table only because the alternative is offering buttons that cannot
- * be right, which is the complaint ADR 0011 makes about a catalogue entry
- * nothing can reach.
+ * What only both settings together reach: jazz blues, which either flag
+ * alone excludes. Listing them elsewhere would offer buttons that cannot be right.
  */
 const BORROWED_APPLIED: Record<Mode, readonly string[]> = {
   major: ['#ivo', 'ii/IV'],
@@ -310,15 +171,8 @@ const BORROWED_APPLIED: Record<Mode, readonly string[]> = {
 };
 
 /**
- * Seventh chords are reduced to their triad before they are asked about.
- *
- * Telling V7 from V is a question about a chord's quality, which is what
- * the chord identification exercise is for; asking it here would double the
- * palette and change what this exercise trains. The seventh is dropped from
- * the sounding chord too rather than only from the answer, so what is heard
- * is what can be named — the alternative is a staff showing a note the
- * palette has no word for, which is how the inversion version of this
- * problem would have gone.
+ * Seventh chords are reduced to their triad, in the sound as well as the
+ * answer. Telling V7 from V is the chord exercise's job.
  */
 const TRIAD_OF: Record<string, string> = {
   maj7: 'maj', dom7: 'maj', min7: 'min', minmaj7: 'min',
@@ -326,11 +180,8 @@ const TRIAD_OF: Record<string, string> = {
 };
 
 /**
- * Every numeral the user may choose.
- *
- * Depends on the mode and on one setting, and never on what this seed
- * produced: a palette listing exactly the numerals present would answer the
- * question.
+ * Every numeral the user may choose. Depends on mode and settings, never on
+ * the seed: a palette listing exactly the numerals present would answer the question.
  */
 export function paletteFor(
   mode: Mode, { appliedDominants, borrowed, diminished }: PaletteOptions,
@@ -352,21 +203,9 @@ export interface PaletteOptions {
 }
 
 /**
- * Every numeral and cadence these settings can ask about.
- *
- * The palette is already exactly this list for the numerals — it is the
- * row of buttons the user picks from, and two tests hold it to being
- * neither larger nor smaller than what the generator produces. Deriving
- * the schedule from it rather than from a second enumeration means the
- * two cannot disagree.
- *
- * Numerals only. `generate` also attaches a `cadence:` item, and
- * `gradeProgression` never credits one — the user names chords, and the
- * cadence is a property of the progression rather than a separate
- * question. So a cadence is contained and not tested, the same way
- * `degree-id` contains the key it happened to pick, and putting it in
- * the schedule's denominator would add rows that nothing can ever
- * answer.
+ * Every numeral these settings can ask about, derived from the palette so the
+ * two cannot disagree. Cadences are excluded: they are attached as items but
+ * never graded, so they would be rows nothing can answer.
  */
 export function progressionItems(settings: ProgressionSettings): readonly ItemId[] {
   const modes = settings.modes.length ? settings.modes : PROGRESSION_DEFAULTS.modes;
@@ -383,16 +222,14 @@ export function generateProgression(
   const modes = settings.modes.length ? settings.modes : PROGRESSION_DEFAULTS.modes;
   const mode = pick(rng, modes);
 
-  // Any key within four accidentals, so the exercise trains the function
-  // rather than the chord names. Someone who only ever hears C major learns
-  // "that was F", which is what this exercise exists not to teach.
+  // Any key within four accidentals, so the exercise trains function rather
+  // than chord names.
   const key = pick(rng, keysIn(
     ALL_KEYS.filter((k) => Math.abs(k.accidentals) <= 4),
     settings.keys,
     [mode],
   ));
-  // A fallback and not the setting: a stored length from a release that
-  // offered a different set, or a hand-edited one, lands here.
+  // Fallback for a stored length from a release that offered a different set.
   const bars = BAR_CHOICES.includes(settings.bars as typeof BAR_CHOICES[number])
     ? settings.bars : PROGRESSION_DEFAULTS.bars;
 
@@ -405,8 +242,7 @@ export function generateProgression(
     diminished: settings.diminished,
     picardy: settings.picardy,
     neapolitan: settings.neapolitan,
-    // All three exclude rather than merely decline to add (ADR 0017), so
-    // the palette is exactly what can be heard.
+    // All three exclude rather than merely decline to add (ADR 0017).
     allowInversions: false,
     allowBorrowed: settings.borrowed,
     allowAppliedDominants: settings.appliedDominants,
@@ -414,9 +250,7 @@ export function generateProgression(
   });
 
   const asked = harmony.events.map((e) => asTriad(e.numeral));
-  // In bars rather than ticks: the exercise's own unit is the bar, and a
-  // reader comparing this with a template's `s(0.5, …)` should see the
-  // same number rather than convert.
+  // In bars, to match the template notation.
   const barsPer = harmony.events.map((e) => e.durationTicks / harmony.timeSignature.barTicks);
   const numerals = asked.map(numeralText);
   const voicings = asked.map((n) => realizePitches(key, n));
@@ -426,9 +260,8 @@ export function generateProgression(
     type: PROGRESSION_EXERCISE_ID,
     seed: spec.seed,
     presentation: settings.presentation,
-    // The item is the numeral in a mode, not the chord: a V in E flat and a
-    // V in A are the same thing to learn, and keying on the chord would
-    // split one skill across fifteen keys.
+    // Keyed on the numeral in a mode, not the chord, so one skill is not split
+    // across fifteen keys.
     items: [
       ...numerals.map((n) => `progression:${mode}:${n}` as ItemId),
       ...(cadence ? [`cadence:${cadence}` as ItemId] : []),
@@ -445,13 +278,8 @@ export function generateProgression(
 }
 
 /**
- * The numeral as this exercise asks it: root position, triad.
- *
- * Inversions are already off at generation, so that half is a guard rather
- * than a transform — but `allowInversions: false` is the generator's
- * promise and this file's palette is what breaks if it is ever not kept.
- * The seventh is a real reduction, applied to the sounding chord as well as
- * to the answer.
+ * The numeral as this exercise asks it: root position, triad. The inversion
+ * reset is a guard on the generator's promise; the seventh is a real reduction.
  */
 function asTriad(n: RomanNumeral): RomanNumeral {
   const typeId = TRIAD_OF[n.typeId] ?? n.typeId;
@@ -472,26 +300,17 @@ export function gradeProgression(
       ? `Yes — ${exercise.numerals.join(' – ')} in ${keyName(key)}${cadenceTail(exercise)}.`
       : `${right} of ${exercise.numerals.length}. It was `
         + `${exercise.numerals.join(' – ')} in ${keyName(key)}${cadenceTail(exercise)}.`,
-    // Per chord, not per progression: a learner who hears every chord but
-    // the deceptive one has learned six things and missed one, and a single
-    // verdict would teach the schedule they know none of them. ADR 0007.
+    // Per chord, not per progression (ADR 0007).
     outcomes: exercise.numerals.map((want, i) => ({
       item: `progression:${key.mode}:${want}` as ItemId,
       correct: per[i],
-      // Each slot is its own pick from the palette.
       chance: guessChance(exercise.palette.length),
       latencyMs: response.latencyMs,
     })),
   };
 }
 
-/**
- * How long one bar of a progression sounds for.
- *
- * The figure the old fixed per-chord gap used, kept so a progression of
- * whole-bar chords is unchanged — this is a correction to chords that
- * were the wrong length, not a retiming of the exercise.
- */
+// Chosen so a progression of whole-bar chords keeps its original timing.
 const BAR_SECONDS = 1.1;
 
 /** Held slightly short of its slot, so two chords in a bar are two chords. */
@@ -507,26 +326,12 @@ export function keyFor(exercise: ProgressionExercise): Key {
 
 /**
  * The establishing cadence, a gap, then the progression as block chords.
- *
- * The gap matters more here than in the single-note exercises: without it
- * the establishing cadence is heard as the first three chords of the answer,
- * and the user counts wrong before they have heard anything.
+ * Without the gap the cadence is heard as part of the answer.
  */
 export function progressionVoices(exercise: ProgressionExercise): Voice[] {
   const voices = chordVoices(exercise.context, ESTABLISHING);
   const after = exercise.context.length * ESTABLISHING.eventGap + 0.5;
-  /*
-    Each chord for its own length, not one length for every chord.
-
-    It used to give every chord an equal slot, so a bar holding a ii and
-    a V took twice as long as the bar beside it and the progression ran
-    long by however many half-bar chords it contained. A user heard it
-    as an extra bar, which is exactly what it was.
-
-    `BAR_SECONDS` is the old per-chord gap, so a progression of
-    whole-bar chords sounds exactly as it did; only the ones that were
-    wrong have changed.
-  */
+  // Each chord for its own length, so half-bar chords do not add an extra bar.
   let at = after;
   const body = exercise.voicings.flatMap((pitches, i) => {
     const seconds = exercise.barsPer[i] * BAR_SECONDS;
@@ -540,30 +345,13 @@ export function progressionVoices(exercise: ProgressionExercise): Voice[] {
 
 /** The progression engraved, one whole-note chord per slot. */
 export function progressionScoreSpec(exercise: ProgressionExercise): ScoreSpec {
-  /*
-    Drawn for its length too. Every chord was a whole note whatever it
-    lasted, so the engraving showed five bars for a four-bar
-    progression — the same fault as the playback and visible rather
-    than audible.
-
-    **A chord longer than a bar is still drawn as one bar**, and that
-    is a known understatement rather than an oversight: the longest
-    note base is `w`, so two bars of one harmony is a tie across a
-    barline, which this spec has no way to express. It reads as the
-    chord changing where it does not. Sub-bar chords are the common
-    case — thirty template steps are half-bar ones and none is longer
-    than two — so this fixes the half that can be fixed here.
-  */
+  // A chord longer than a bar is still drawn as one bar: that needs a tie,
+  // which this spec cannot express.
   const notes: ScoreNote[] = exercise.voicings.map((pitches, i) => ({
     pitches: [...pitches], value: noteValue(exercise.barsPer[i] < 1 ? 'h' : 'w'),
   }));
-  /*
-    One bar is one semibreve here, because that is how a whole-bar
-    chord is drawn — so the barline falls after every whole note, or
-    after a pair of halves sharing a bar. `barTicks` rather than a time
-    signature: the lines are wanted and a printed `4/4` above a chord
-    chart is not.
-  */
+  // `barTicks` rather than a time signature: barlines are wanted, a printed
+  // `4/4` above a chord chart is not.
   return {
     notes,
     clef: exercise.clef,
@@ -573,8 +361,6 @@ export function progressionScoreSpec(exercise: ProgressionExercise): ScoreSpec {
 }
 
 export function progressionQuestionSpec(exercise: ProgressionExercise): ScoreSpec | null {
-  // Reading it is harmonic analysis: the chords are on the staff and the
-  // work is naming what each one is doing, which is the same skill by eye.
   return exercise.presentation === 'read' ? progressionScoreSpec(exercise) : null;
 }
 
@@ -595,12 +381,8 @@ export const progressionSettings: SettingsSchema<ProgressionSettings> = {
       label: 'Styles',
       options: STYLE_CHOICES.map((t) => ({ id: t, label: STYLE_LABELS[t] })),
       selected: (s) => s.styles,
-      // Refused when empty, like the other multi-selects: unticking your
-      // last style is a slip, and the honest response is for the tick not
-      // to come off. The generator reads an empty list as "all styles"
-      // because a stored or hand-edited one can still arrive that way,
-      // but the panel never produces one — a row of chips with none lit
-      // cannot say whether it means everything or nothing.
+      // Refused when empty: a row of unlit chips cannot say whether it means
+      // everything or nothing.
       apply: (s, options) => (options.length === 0 ? s : {
         ...s, styles: STYLE_CHOICES.filter((t) => options.includes(t)),
       }),
@@ -608,10 +390,6 @@ export const progressionSettings: SettingsSchema<ProgressionSettings> = {
     {
       kind: 'choice',
       id: 'bars',
-      // The unit goes in the caption and the options carry the number,
-      // for the reason the accidental count does: "2 bars 4 bars 6 bars
-      // 8 bars 12 bars 16 bars" says "bars" six times and wraps a single
-      // choice onto two rows to do it.
       label: 'Length (bars)',
       options: BAR_CHOICES.map((b) => ({ id: `${b}`, label: `${b}` })),
       selected: (s) => `${s.bars}`,
@@ -634,20 +412,10 @@ export const progressionSettings: SettingsSchema<ProgressionSettings> = {
       selected: (s) => s.clef,
       apply: (s, option) => ({ ...s, clef: option === 'bass' ? 'bass' : 'treble' }),
     },
-    /*
-      The switches are named and not explained. Each carried a
-      parenthetical gloss — "(V of a chord other than the tonic)",
-      "(vii° in major, ii° in minor)" — which read well while there were
-      two of them and turned the panel into a wall of wrapped uppercase
-      at seven. These are standard terms for anyone practising chord
-      progressions by ear, and the readout names every chord it played
-      after each answer, which teaches them better than a label can.
-    */
     {
       kind: 'toggle',
       id: 'appliedDominants',
       label: 'Applied dominants',
-      // Captions the whole run; the rest of it says nothing.
       group: 'Harmony in play',
       selected: (s) => s.appliedDominants,
       apply: (s, on) => ({ ...s, appliedDominants: on }),
@@ -670,7 +438,6 @@ export const progressionSettings: SettingsSchema<ProgressionSettings> = {
       kind: 'toggle',
       id: 'picardy',
       label: 'Picardy third',
-      // Nothing to close major when nothing is in minor.
       relevant: (s) => s.modes.includes('minor'),
       selected: (s) => s.picardy,
       apply: (s, on) => ({ ...s, picardy: on }),
@@ -679,12 +446,8 @@ export const progressionSettings: SettingsSchema<ProgressionSettings> = {
       kind: 'toggle',
       id: 'neapolitan',
       label: 'Neapolitan sixth',
-      // The Neapolitan is reached through the borrowing pass — it is one of
-      // the chromatic predominants `borrowedOptions` offers — so with
-      // borrowing off this switch could be ticked and did nothing at all.
-      // Declaring the dependency rather than removing it: asking for a bII6
-      // while refusing borrowed chords is a contradiction, and the panel
-      // drops a field that says it is irrelevant.
+      // The Neapolitan is reached through the borrowing pass, so it does
+      // nothing with borrowing off.
       relevant: (s) => s.borrowed,
       selected: (s) => s.neapolitan,
       apply: (s, on) => ({ ...s, neapolitan: on }),

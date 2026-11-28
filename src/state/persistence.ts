@@ -1,23 +1,9 @@
 /**
- * Where persisted state goes, behind one pair of interfaces so the choice is
- * swappable.
- *
- * Two interfaces rather than one because the two kinds of state this app
- * keeps are not alike, and pretending they are is what forces the wrong
- * storage on one of them (ADR 0006):
- *
- * - **A {@link Slot}** holds one small document that is read before the first
- *   paint. It is synchronous, which is a requirement and not a convenience:
- *   a preference read asynchronously is a preference the user watches the app
- *   change its mind about.
- * - **A {@link Log}** appends without bound and is read in bulk, after the
- *   paint. It is asynchronous because the only storage large enough to hold
- *   it is.
- *
- * Everything above these talks to the interface, so the in-memory
- * implementations here are a complete substitute — which is what lets the
- * stores be tested in the node environment, and what the app falls back to in
- * a browser whose storage is unavailable rather than failing to start.
+ * Where persisted state goes, behind two interfaces because the two kinds of
+ * state are not alike (ADR 0006): a {@link Slot} is one small document read
+ * synchronously before the first paint, and a {@link Log} grows without
+ * bound and is read asynchronously. The in-memory implementations stand in
+ * for tests and for browsers whose storage is unavailable.
  */
 
 /** A single document, read and written synchronously. */
@@ -36,18 +22,8 @@ export interface Log<T> {
   count(): Promise<number>;
   clear(): Promise<void>;
   /**
-   * Whether what is written here survives the tab closing.
-   *
-   * **A reader cannot tell an empty durable log from a working volatile
-   * one**, and the difference is the whole of what a progress figure
-   * means: the first is a learner who has not practised, the second is a
-   * learner whose history exists and cannot be reached. Both answer
-   * `all()` with `[]` and neither throws, so nothing downstream can
-   * distinguish them by behaviour — the log has to say.
-   *
-   * Found when storage was blocked in a browser and every figure on the
-   * home screen quietly vanished rather than saying it could not read
-   * anything: the fallback worked, which is what made it silent.
+   * Whether what is written here survives the tab closing. An empty durable
+   * log and a working volatile one behave identically, so the log has to say.
    */
   readonly durable: boolean;
 }
@@ -62,14 +38,8 @@ export function memorySlot<T>(initial: T | null = null): Slot<T> {
 }
 
 /**
- * A log in memory, which is two different things depending on why it exists.
- *
- * As a test double it stands in for working storage and should say it is
- * durable, because the thing under test is everything *except* the
- * storage. As the fallback when a browser refuses IndexedDB it is
- * genuinely volatile, and saying so is what lets the progress store tell
- * a learner their history is unreachable rather than showing them an
- * empty one. Same object, opposite claims, so the caller states which.
+ * A log in memory. Durable as a test double, volatile as the fallback when
+ * IndexedDB is refused, so the caller states which.
  */
 export function memoryLog<T>(
   initial: readonly T[] = [],
@@ -86,16 +56,9 @@ export function memoryLog<T>(
 }
 
 /**
- * A slot over `localStorage`, which is where the synchronous requirement
- * lands us (ADR 0006).
- *
- * Every access is guarded. `localStorage` is a getter that *throws* rather
- * than returning null when cookies are blocked or a Safari private window is
- * at its quota, and it throws on write when full — so an unguarded read in
- * the first render is an app that will not start for a minority of users, and
- * is untestable in the node environment besides. Failing to persist is the
- * right answer to all of it: the app still works, the preference just does
- * not survive the tab.
+ * A slot over `localStorage` (ADR 0006). Every access is guarded: the getter
+ * itself can throw when storage is blocked, and failing to persist is better
+ * than failing to start.
  */
 export function localStorageSlot<T>(key: string): Slot<T> {
   function store(): Storage | null {
@@ -111,8 +74,7 @@ export function localStorageSlot<T>(key: string): Slot<T> {
         const raw = store()?.getItem(key);
         return raw === null || raw === undefined ? null : (JSON.parse(raw) as T);
       } catch {
-        // Unparseable is indistinguishable from absent to everything above,
-        // and the migration runner is what decides whether to overwrite it.
+        // Unparseable counts as absent; the migration runner decides what to overwrite.
         return null;
       }
     },

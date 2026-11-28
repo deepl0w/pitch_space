@@ -1,17 +1,9 @@
 import { TICKS_PER_QUARTER, timeSignature } from '../theory/meter';
 
-/**
- * Named whole-bar rhythms that exist in the world.
- *
- * The cell library in `cells.ts` is the stock a bar is *built* from — beat by
- * beat, a figure at a time. This is the other half of the reference: complete
- * bars that players already know by name, in the metre they belong to. A
- * learner meeting 6/8 wants to see a tarantella and a jig, not only the three
- * ways a dotted quarter can be divided.
- *
- * Every one of these is a pattern that is actually used, which is the whole
- * point — a reference full of inventions would teach nothing.
- */
+/*
+  Named whole-bar rhythms in real use, for the reference. `cells.ts` holds the
+  beat-sized figures a generated bar is built from; these are complete bars.
+*/
 
 const Q = TICKS_PER_QUARTER;
 const E = Q / 2;

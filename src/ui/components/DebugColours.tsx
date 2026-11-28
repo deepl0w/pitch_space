@@ -4,73 +4,22 @@ import { settingsStore, useSettings } from '../../state/settingsStore';
 /**
  * A colour picker for every token the app paints with, in development only.
  *
- * **Not shipped.** `import.meta.env.DEV` is a compile-time constant, so the
- * component and its markup are removed from a production build entirely
- * rather than hidden behind a flag at runtime — there is nothing to find in
- * `dist/` and nothing to accidentally enable.
- *
- * **The tokens are read from the stylesheet, never listed here.** A list
- * would be a second copy of the palette and would go stale the first time
- * somebody added a colour: the panel would quietly stop offering it, which
- * is exactly the kind of silence this project keeps finding. Instead the
- * live `:root` is asked what custom properties it has and which of them
- * resolve to a colour, so a token added tomorrow appears tomorrow.
- *
- * Changes are set as inline styles on `:root`, which beats both the
- * stylesheet and the `data-theme` blocks by specificity — so a colour tried
- * here survives switching theme, and *Reset* is removing them rather than
- * writing the old values back.
+ * `import.meta.env.DEV` is compile-time, so a production build drops this
+ * component and its styles (held here, not in `index.css`, for that reason).
+ * Tokens are read from the live stylesheet rather than listed, so a new
+ * colour appears without editing this file.
  */
-/**
- * The panel's own styling, carried by the component rather than by
- * `index.css`.
- *
- * **Because a stylesheet ships even when the code that uses it does not.**
- * `import.meta.env.DEV` removes this component from a production build, but
- * rules written in `index.css` were still in `dist/assets/*.css` — checked,
- * not assumed — so the deployed site carried a dozen selectors for a tool
- * nobody could reach. Dead weight, and a hint of a thing that is not there.
- * Held here, they are removed with everything else.
- */
-/**
- * Tokens that are one colour in both themes, so editing one edits both.
- *
- * Only the accent, and that is a decision rather than a convenience: the
- * two palettes are deliberately independent — a ground, its ink and its
- * panels belong to their own theme — and the accent is the one thing the
- * user chose to hold constant across them. Writing it to one theme only
- * would silently break that the first time somebody tried a new one.
- */
-/*
-  Tokens an edit applies to both themes at once.
-
-  Empty, and it held `--accent` while both palettes named the same red.
-  They name a shade apart now, so editing one theme's accent must not
-  reach the other's — which is the default path, and this list is what
-  takes a token off it.
-*/
+// Tokens an edit applies to both themes at once. Empty: the palettes are
+// independent, so by default an edit reaches only the theme on screen.
 const SHARED: readonly string[] = [];
 
 type Painted = 'light' | 'dark';
 type Overrides = Record<Painted, Record<string, string>>;
 
 /**
- * What the workbench has been set to, kept across reloads.
- *
- * **Everything was React state, so every edit died at the next reload** —
- * and because the sliders are seeded from whatever colour the page is
- * painting, what came back was not the palette's defaults announcing
- * themselves but three plausible numbers near the ones that had been set.
- * The learner reads that as a picker inventing values, which is exactly
- * how it was reported: "i set some hsl values and when i click again there
- * are others". A tool for trying colours out that cannot survive the
- * reload you do to look at them is not usable for the thing it is for.
- *
- * Both halves are kept, and they are different things: `overrides` is what
- * the page should paint, `dialled` is where the sliders stand. The second
- * cannot be recovered from the first — eight bits per channel does not
- * round-trip an HSL triple, which is the drift this already had to fix
- * once inside a single session.
+ * Storage key for the workbench state, so edits survive a reload.
+ * Both overrides and slider positions are kept: an HSL triple does not
+ * round-trip through an 8-bit hex.
  */
 const KEPT = 'pitch-space.debug-colours';
 
@@ -91,8 +40,7 @@ function readKept(): Kept {
       dialled: got.dialled ?? {},
     };
   } catch {
-    // Private windows and blocked site data both throw; a workbench that
-    // cannot remember is still a workbench.
+    // Private windows and blocked site data both throw.
     return NOTHING;
   }
 }
@@ -104,12 +52,8 @@ function omit<T>(from: Record<string, T>, key: string): Record<string, T> {
 }
 
 /**
- * The overrides as CSS, in the shape `index.css` declares its palettes.
- *
- * Four blocks rather than two, because a theme is reached two ways: by the
- * `data-theme` attribute when the reader has chosen, and by the media query
- * when they have not. Mirroring both is what makes an override behave like
- * part of the palette instead of on top of all of them.
+ * The overrides as CSS, mirroring how `index.css` declares its palettes:
+ * a theme is reached both by `data-theme` and by the media query.
  */
 function sheetFor(overrides: Overrides): string {
   const body = (which: Painted) => Object.entries(overrides[which])
@@ -190,85 +134,40 @@ const STYLE = `
 
 export function DebugColours() {
   const [open, setOpen] = useState(false);
-  /*
-    Through the store rather than by setting `data-theme` here, so the
-    toggle is the same mechanism the Settings screen uses. Writing the
-    attribute directly would work until the app's own effect ran again and
-    put it back, which is the sort of divergence a debug tool should not
-    introduce into the thing it is for inspecting.
-  */
+  // Through the store, so the toggle uses the same mechanism as Settings and
+  // the app's own effect does not undo it.
   const theme = useSettings((s) => s.doc.appearance.theme);
   const [tokens, setTokens] = useState<readonly string[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   /**
-   * Text that is being typed and is not yet a colour, for one field.
-   *
-   * **This used to hold every token, and that is why the panel went
-   * stale.** Each re-read merged the fresh values *under* everything
-   * already in here — and since the first read put all nine tokens in,
-   * the merge preserved the old list entirely and nothing ever updated
-   * again. Three separate reports came out of that one line: the fields
-   * showed the other theme's colours after switching, editing a ground
-   * left every derived token showing its old value until a hard reload,
-   * and Reset looked like it had done nothing.
-   *
-   * A field only needs to keep what the reader is part-way through
-   * typing, which is at most one field and only while it has the cursor.
-   * Everything else follows the page, which is the whole point of a panel
-   * that reports what is painted.
+   * Half-typed text for the field with the cursor. Holds at most one field;
+   * every other field follows the page, or the panel goes stale.
    */
   const [typed, setTyped] = useState<Record<string, string>>({});
 
   /** Which field has the cursor, so its half-typed text is not thrown away. */
   const editing = useRef<string | null>(null);
   const [tuning, setTuning] = useState<string | null>(null);
-  /*
-    The numbers the sliders are actually set to, kept per theme and token.
-
-    **A hex cannot hold them.** Hue, saturation and lightness were read
-    back out of the hex on every render, and eight bits per channel does
-    not round-trip a triple of them: setting three sliders and reopening
-    the token showed three different numbers, and each adjustment
-    re-quantised the two sliders nobody had touched — which is also how
-    `--bg` drifted from `#1a130f` to `#1a120e` without anyone editing it.
-    Both reported.
-
-    So what the learner dialled is state, and the hex is its rendering
-    rather than its storage. Seeded from the colour the first time a token
-    is opened, and dropped when the hex field is typed into, so typing a
-    colour still moves the sliders to it.
-  */
+  // The slider positions per theme and token. A hex cannot hold them without
+  // re-quantising untouched sliders. Dropped when the hex field is typed into.
   const [dialled, setDialled] = useState<Record<string, Hsl>>(() => readKept().dialled);
   const [overrides, setOverrides] = useState<Overrides>(() => readKept().overrides);
 
-  // Written on every change rather than on close, because the reload that
-  // loses them is often the one you did not mean to do.
+  // Written on every change, because the reload that loses them is often accidental.
   useEffect(() => {
     try {
       localStorage.setItem(KEPT, JSON.stringify({ overrides, dialled }));
     } catch { /* see `readKept` */ }
   }, [overrides, dialled]);
-  /*
-    Which palette is on screen. `system` is not a palette — it defers to the
-    device — so an edit made under it belongs to whichever one the device is
-    actually showing, which is what the learner is looking at.
-  */
+  // Under `system`, an edit belongs to whichever palette the device shows.
   const showing: Painted = theme === 'system'
     ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : theme;
 
   useEffect(() => {
     if (!open) return undefined;
-    /*
-      Read after a frame, not during the effect.
-
-      This component is a child of the one that applies the theme, and a
-      child's effects run *before* its parent's — so reading the computed
-      values here caught the page still wearing the previous palette, and
-      every swatch showed the theme you had just left. Reported as exactly
-      that. Waiting for the next frame puts the read after the attribute
-      is on `:root` and after the browser has recomputed.
-    */
+    // Read after a frame: a child's effects run before its parent's, so
+    // reading now would catch the previous theme still applied.
     const frame = requestAnimationFrame(() => {
       const names = colourTokens();
       setTokens(names);
@@ -276,37 +175,17 @@ export function DebugColours() {
         names.map((name) => [name, currentValue(name) ?? '#000000']),
       );
       setValues(current);
-      /*
-        Only the field with the cursor keeps its text; every other field
-        follows the page. Merging the other way round — fresh values under
-        whatever was already held — is what froze this panel, and because
-        every token reached the held list on the first read, it froze all
-        of them.
-      */
+      // Only the field with the cursor keeps its text; see `typed`.
       const held = editing.current;
       setTyped((was) => (held !== null && held in was ? { [held]: was[held] } : {}));
     });
     return () => { cancelAnimationFrame(frame); };
-    /*
-      `theme` because each palette has its own values, and `overrides`
-      because the palette is derived — changing a ground changes the ink,
-      the panels and the hairlines, and the swatches have to follow.
-    */
+    // `overrides` too, because the palette is derived and other tokens follow.
   }, [open, theme, overrides]);
 
   /**
-   * Apply an override to the theme being looked at, and re-read the rest.
-   *
-   * **Two faults this fixes, both reported.** An inline style on `:root`
-   * beats every palette block, so a colour tried in dark was also applied
-   * in light — one edit silently changing two themes that were different
-   * on purpose. And because the palette is derived, moving a ground should
-   * move the ink, the panels and the hairlines with it; the swatches showed
-   * the old values until the panel was reopened.
-   *
-   * So overrides are kept per theme and emitted as a stylesheet whose
-   * selectors mirror `index.css`, and every change re-reads every token
-   * from what the browser now paints.
+   * Apply an override to the theme being looked at. Kept per theme and emitted
+   * as a stylesheet, since an inline style on `:root` would hit both themes.
    */
   function change(name: string, value: string) {
     setOverrides((was) => (SHARED.includes(name)
@@ -325,9 +204,7 @@ export function DebugColours() {
 
   /**
    * Move one slider, keeping the other two exactly where they were.
-   *
-   * The whole triple is stored rather than recomputed, because recomputing
-   * it from the emitted hex is what made the untouched two drift.
+   * The triple is stored, not recomputed from the hex, so the others do not drift.
    */
   function turn(name: string, part: keyof Hsl, to: number) {
     const next = { ...dialOf(name), [part]: to };
@@ -340,8 +217,7 @@ export function DebugColours() {
     setTyped((was) => ({ ...was, [name]: text }));
     const full = text.startsWith('#') ? text : `#${text}`;
     if (!/^#[0-9a-f]{6}$/i.test(full)) return;
-    // A colour typed in wins over whatever the sliders were dialled to, so
-    // they move to it rather than silently pulling it back.
+    // A typed colour wins, so the sliders move to it.
     setDialled((was) => omit(was, `${showing}:${name}`));
     change(name, full);
   }
@@ -356,15 +232,7 @@ export function DebugColours() {
     return (
       <>
         <style>{STYLE}</style>
-        {/*
-          The overrides are painted whether the panel is open or not.
-
-          They used to be rendered only in the open branch, so closing the
-          panel silently put every colour back — which reads as the edits
-          having been thrown away, and is the same complaint as losing them
-          on reload arriving by a second route. Closing a panel is not
-          undoing what was done in it.
-        */}
+        {/* Painted while closed too: closing the panel is not undoing it. */}
         <style>{sheetFor(overrides)}</style>
         <button type="button" className="debug-open" onClick={() => { setOpen(true); }}>
           Colours
@@ -376,20 +244,9 @@ export function DebugColours() {
   return (
     <div className="debug-panel">
       <style>{STYLE}</style>
-      {/*
-        The overrides, as a stylesheet whose selectors mirror `index.css`
-        rather than as inline styles on `:root`. Inline would beat every
-        palette block at once, which is how one edit came to change both
-        themes.
-      */}
       <style>{sheetFor(overrides)}</style>
       <div className="debug-head">
         <strong>Colours</strong>
-        {/*
-          A theme switch, because the two palettes are the thing being
-          compared and reaching Settings to flip between them loses the
-          screen you were looking at.
-        */}
         <span className="debug-themes" role="group" aria-label="Theme">
           {(['system', 'light', 'dark'] as const).map((option) => (
             <button
@@ -421,27 +278,14 @@ export function DebugColours() {
               onChange={(e) => { change(name, e.target.value); }}
               aria-label={name}
             />
-            {/*
-              The hex, typed as well as picked. A picker is for finding a
-              colour and a field is for applying one you already have —
-              which is most of what this panel is for, since a palette
-              usually arrives as six characters from somewhere else.
-
-              Applied only once it parses, so the token does not blank out
-              while a value is half-typed; what is in the field and what is
-              on the page are allowed to disagree until it is a colour.
-            */}
+            {/* Applied only once it parses, so the token does not blank mid-typing. */}
             <input
               type="text"
               className="debug-hex"
               value={typed[name] ?? values[name] ?? ''}
               spellCheck={false}
               onFocus={() => { editing.current = name; }}
-              /*
-                Half-typed text belongs to the field only while the cursor
-                is in it. Leaving it there afterwards is what made every
-                swatch stale — see `typed`.
-              */
+              // Half-typed text belongs to the field only while it has focus; see `typed`.
               onBlur={() => {
                 if (editing.current === name) editing.current = null;
                 setTyped((was) => omit(was, name));
@@ -458,16 +302,6 @@ export function DebugColours() {
               <code>{name}</code>
             </button>
           </li>
-          {/*
-            Sliders under the token being tuned, one at a time.
-
-            Hue, saturation and lightness rather than red, green and blue:
-            a palette is adjusted by asking for the same colour a little
-            lighter or a little less saturated, and nobody thinks in
-            channels. One at a time because nine tokens times three
-            sliders is a wall, and the question being asked is always
-            about one colour.
-          */}
           {tuning === name && (
             <li className="debug-sliders">
               {HSL_PARTS.map(({ key, label, max, unit }) => (
@@ -535,13 +369,7 @@ function hexOfHsl({ h, s, l }: Hsl): string {
 
 /**
  * Every custom property declared on `:root` whose value is a colour.
- *
- * Walking the stylesheets rather than a list, so nothing has to be kept in
- * step, with `currentValue` deciding what counts as a colour — see the note
- * there on why painting once cannot tell a length from one.
- *
- * Rules from another origin throw on `cssRules`, so each sheet is tried
- * separately — one inaccessible sheet must not cost the whole list.
+ * Cross-origin sheets throw on `cssRules`, so each is tried separately.
  */
 function colourTokens(): string[] {
   const names = new Set<string>();
@@ -563,9 +391,7 @@ function collect(rule: CSSRule, into: Set<string>): void {
       if (property.startsWith('--')) into.add(property);
     }
   }
-  // Media and `@supports` blocks hold the dark palette, so their contents
-  // are walked too — the whole point is to reach every token, and half of
-  // them are inside a `prefers-color-scheme` query.
+  // Media blocks hold the dark palette, so walk into them.
   if (rule instanceof CSSGroupingRule) {
     for (const inner of [...rule.cssRules]) collect(inner, into);
   }
@@ -577,36 +403,12 @@ function isColour(name: string): boolean {
 
 /**
  * The colour a token comes out as, painted and read back, or null if it is
- * not a colour at all.
- *
- * **A token's declared value stopped being the colour it is.** The palette
- * is derived: three colours are chosen and the rest are `color-mix`
- * expressions, several referencing another mix — so `getPropertyValue`
- * returns `color-mix(in oklab, var(--bg) 14%, #140b06)`, and the hex test
- * this used to do dropped every derived token. The symptom was the dark
- * theme's accent edge simply not appearing in the panel.
- *
- * So the browser is asked rather than parsed: paint the token, read the
- * computed colour — which may be `oklab(...)`, since that is what a mix in
- * oklab resolves to — and push it through a canvas, which is the one place
- * a browser will hand back plain sRGB bytes. That is also the honest
- * reading: these are the numbers it actually paints.
+ * not a colour. Asked of the browser rather than parsed, because most tokens
+ * are `color-mix` expressions; a canvas turns the result into sRGB bytes.
  */
 function currentValue(name: string): string | null {
-  /*
-    Painted twice, under two different inherited colours.
-
-    `color: var(--page-inset)` is not a parse error — `var()` always parses,
-    and `1rem` is only rejected later, at computed-value time, where an
-    inherited property falls back to *inherit*. So one probe on the page
-    read the ink it had inherited and reported a length as a colour: the
-    panel listed `--page-inset` as an editable swatch showing `#e4dcd5`.
-    Reported from the panel itself.
-
-    Two probes under grounds nothing else uses settle it without parsing
-    anything — a real colour is the same under both, an invalid one is
-    whatever it inherited and therefore differs.
-  */
+  // Painted under two different inherited colours: an invalid `var()` falls
+  // back to inherit, so a non-colour (e.g. a length) differs between them.
   const painted = paintedUnder(name, 'rgb(1, 2, 3)');
   if (painted === null) return null;
   if (painted !== paintedUnder(name, 'rgb(254, 253, 252)')) return null;
@@ -616,8 +418,7 @@ function currentValue(name: string): string | null {
   canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx === null) return null;
-  // A length or a keyword leaves `fillStyle` at its default, which is how a
-  // non-colour is told from a colour without parsing anything.
+  // A non-colour leaves `fillStyle` at its default.
   ctx.fillStyle = '#000000';
   ctx.fillStyle = painted;
   ctx.fillRect(0, 0, 1, 1);
@@ -643,7 +444,6 @@ async function copy(values: Record<string, string>): Promise<void> {
   try {
     await navigator.clipboard.writeText(`:root {\n${css}\n}`);
   } catch {
-    // No clipboard permission in some contexts; the values are on screen
-    // beside each swatch, which is the fallback worth having.
+    // No clipboard permission in some contexts; the values are on screen.
   }
 }

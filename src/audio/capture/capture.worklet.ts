@@ -1,21 +1,9 @@
 /**
  * The audio thread's half of capture: forward frames and do nothing else.
  *
- * A worklet rather than a `ScriptProcessor` because this runs for the
- * whole of a take. ScriptProcessor delivers on the main thread, so a
- * React render or a VexFlow redraw lands between two buffers and audio
- * arrives late or not at all — and the one thing a capture path must not
- * do is lose samples while the page is busy drawing the notes the player
- * is reading.
- *
- * It deliberately contains no analysis. Everything decidable off the
- * audio thread is decided off it: a worklet that overruns its quantum
- * drops audio for everyone, and analysis in here would be the one part
- * of the chain no test could reach.
- *
- * Not typechecked against the DOM lib — a worklet has its own globals
- * and none of the project's other files may use them, so the handful it
- * needs are declared here rather than widening `lib` for everything.
+ * A worklet rather than a ScriptProcessor so main-thread rendering cannot drop
+ * samples. No analysis here: an overrun drops audio, and tests cannot reach it.
+ * Worklet globals are declared locally rather than widening `lib` for all.
  */
 
 interface Processor { readonly port: MessagePort }

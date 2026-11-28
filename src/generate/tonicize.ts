@@ -3,24 +3,12 @@ import type { Pitch } from '../theory/pitch';
 import { spellChord } from '../theory/chord';
 import { type Degree, numeral, realizeNumeral } from '../theory/roman';
 
-/**
- * Putting a key in the listener's ear.
- *
- * Needed wherever an exercise asks a question that only means something
- * inside a tonality: which key is this, which degree was that. Shared rather
- * than copied, because the choice of *how* to establish a key is a musical
- * claim and two exercises disagreeing about it would be two different
- * questions wearing one name.
- */
+// Shared so two exercises cannot disagree about how a key is established.
 
 /**
- * I–IV–V–I, rather than a scale.
- *
- * A scale names its tonic only to someone who already knows where it started;
- * a cadence puts the tonic somewhere the ear cannot miss, which is the whole
- * job. In minor the dominant is major, because the raised leading tone is
- * most of what tells a listener the mode — the modal minor v leaves the
- * question genuinely ambiguous.
+ * I–IV–V–I rather than a scale: a cadence puts the tonic where the ear cannot
+ * miss it. In minor the dominant is major, since the leading tone is most of
+ * what tells the mode.
  */
 export function establishingCadence(key: Key, octave = 4): Pitch[][] {
   const tonic = { ...key.tonic, octave };

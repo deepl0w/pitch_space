@@ -6,12 +6,8 @@ import type { Voice } from '../../audio/output/synth';
  * Following the music on the staff while it plays: which note is lit, and
  * where the cursor is.
  *
- * **Time is read from the audio clock, never counted in frames.** The synth
- * schedules every passage against `AudioContext.currentTime` and says where
- * on that clock the passage it laid begins (`Synth.playhead`); this reads
- * that and nothing else, so the cursor is where the sound is rather than
- * where a timer started from the click thinks it should be — sixty
- * milliseconds early on a warm device and most of a second on a cold one.
+ * Time is read from the audio clock (`Synth.playhead`), never counted in
+ * frames, so the cursor tracks the sound rather than a timer from the click.
  */
 
 /**
@@ -28,13 +24,9 @@ export function soundingAt(seconds: number, starts: readonly number[]): number |
 }
 
 /**
- * Where the cursor stands: on the sounding note, moving towards the next one
- * as the time between them passes.
- *
- * `indices` maps each event to the note it sounds on the stave, since the
- * two need not run in the same order — a scale played downwards walks the
- * ascending stave from the right, and a chord arpeggiated is several events
- * on one note.
+ * Where the cursor stands: on the sounding note, moving towards the next.
+ * `indices` maps each event to its stave note, since the two need not run in
+ * the same order (a descending scale, an arpeggio).
  */
 export function cursorFor(
   seconds: number,
@@ -56,9 +48,7 @@ export function cursorFor(
 /** How long to wait for a passage to begin before deciding it never will. */
 const WAKE_GRACE_MS = 2500;
 
-/**
- * The events in a set of voices: what starts together is one event.
- */
+/** The events in a set of voices: what starts together is one event. */
 export function eventsOf(voices: readonly Voice[]): { starts: number[]; midis: number[][] } {
   const byStart = new Map<number, number[]>();
   for (const voice of voices) {
@@ -72,13 +62,8 @@ export function eventsOf(voices: readonly Voice[]): { starts: number[]; midis: n
 /**
  * Which stave note each event sounds, or null if any event is not on it.
  *
- * Matched by pitch, not by count: an event belongs to the note whose
- * pitches include all of its own, nearest the note the last event landed
- * on — so a scale played down walks the stave back, an arpeggio stays on
- * its chord, and a replay of a wrong answer, whose second note is nowhere
- * on the stave, follows nothing rather than lighting a note it did not
- * play. Strict on purpose: a cursor on the wrong note teaches the wrong
- * thing, and no cursor teaches nothing.
+ * Matched by pitch, nearest the previous note. Strict on purpose: a cursor on
+ * the wrong note teaches the wrong thing.
  */
 export function eventsOnStave(
   events: readonly (readonly number[])[],
@@ -96,14 +81,8 @@ export function eventsOnStave(
       if (best < 0 || Math.abs(i - last) <= Math.abs(best - last)) best = i;
     });
     if (best < 0) return null;
-    /*
-      The same sound again moves on when the next note holds it too. A
-      melodic unison draws two notes of one pitch, and "nearest" alone
-      kept the light on the first while the second sounded. Narrow on
-      purpose: only a repeat of the event just played, so a descending
-      scale (no repeats), an arpeggio (one note) and I–IV–I (not
-      consecutive) are untouched.
-    */
+    // A repeat of the event just played moves on if the next note holds it
+    // too (a melodic unison); otherwise "nearest" would stay on the first.
     const repeat = previous !== null && previous.length === event.length
       && previous.every((m, k) => m === event[k]);
     if (repeat && out.length > 0 && holds(notes[last + 1], event)) best = last + 1;
@@ -117,22 +96,16 @@ export function eventsOnStave(
 /**
  * Play something and follow it on a stave.
  *
- * `playhead` is the clock the passage was scheduled on — `Synth.playhead`,
- * or an exercise's `AudioOut.playhead` — taken as an argument so the page
- * that plays and the clock it reads cannot be two different synths, and so
- * a test can drive it. `along` takes when each event starts and which
- * stave note each sounds. One animation loop runs while the passage
- * sounds and stops when the clock reports nothing sounding — including
- * when another play or a navigation cut it short, which is what keeps a
- * cursor from running on over silence.
+ * `playhead` is passed in so the player and the clock cannot be two different
+ * synths, and so a test can drive it. The loop stops when the clock reports
+ * nothing sounding, including when another play cut the passage short.
  */
 export function usePlayAlong(playhead: () => number | null) {
   const [seconds, setSeconds] = useState<number | null>(null);
   const [plan, setPlan] = useState<{ starts: number[]; indices: number[] } | null>(null);
   const [layout, setLayout] = useState<ScoreLayout | null>(null);
   const frame = useRef(0);
-  // Read through a ref so a caller passing an inline function does not
-  // restart the loop every render.
+  // A ref, so an inline function does not restart the loop every render.
   const clock = useRef(playhead);
   useEffect(() => { clock.current = playhead; }, [playhead]);
 
@@ -160,12 +133,8 @@ export function usePlayAlong(playhead: () => number | null) {
     frame.current = requestAnimationFrame(step);
   }, []);
 
-  /*
-    Called for a passage that will not be followed. Without it the loop
-    from the last one runs on and reads the *new* passage's clock against
-    the *old* notes — found by a test that replayed a wrong answer straight
-    after a right one and saw the right one's first note light.
-  */
+  // For a passage that will not be followed; otherwise the old loop reads the
+  // new passage's clock against the old notes.
   const stop = useCallback(() => {
     cancelAnimationFrame(frame.current);
     setSeconds(null);

@@ -1,18 +1,9 @@
 /**
  * Time, measured in integer ticks.
  *
- * Durations are never floats. A float duration accumulates drift, makes
- * `sum(bar) === barTicks` impossible to assert exactly, and turns every test of
- * the rhythm generator into an epsilon comparison. 1680 ticks to the quarter is
- * the smallest number that makes every subdivision this app needs exact:
- *
- *   64th           105      triplet 16th    280
- *   32nd           210      quintuplet 16th 336
- *   16th           420      septuplet 16th  240
- *   dotted quarter 2520     6/8 bar        5040
- *
- * 1680 = 2^4 · 3 · 5 · 7, which is where the triplets, quintuplets and
- * septuplets come from.
+ * Durations are never floats, so bar sums can be asserted exactly.
+ * 1680 = 2^4 · 3 · 5 · 7 is the smallest count per quarter that makes every
+ * subdivision this app needs exact, triplets, quintuplets and septuplets included.
  */
 
 export const TICKS_PER_QUARTER = 1680;
@@ -21,10 +12,8 @@ export const TICKS_PER_WHOLE = TICKS_PER_QUARTER * 4;
 export type NoteBase = 'w' | 'h' | 'q' | '8' | '16' | '32' | '64';
 
 /**
- * Longest first, and spelled out rather than taken from `Object.keys`, which
- * puts the integer-like keys first in numeric order: '8','16','32','64','w',
- * 'h','q'. Nothing today depends on the order, but an engine whose output can
- * turn on a JavaScript key-ordering rule is the shape ADR 0002 warns about.
+ * Longest first, spelled out because `Object.keys` would put the
+ * integer-like keys first (ADR 0002).
  */
 export const NOTE_BASES: readonly NoteBase[] = ['w', 'h', 'q', '8', '16', '32', '64'];
 
@@ -48,10 +37,8 @@ export function noteValue(base: NoteBase, dots: 0 | 1 | 2 = 0): NoteValue {
 }
 
 /**
- * Ticks spanned by a notated value. A dot adds half again, a second dot adds a
- * quarter again. A dotted 64th would be 157.5 ticks, so it does not exist here
- * — nobody sight-reads one, and allowing it would put a float in the tick
- * space that everything else relies on being integral.
+ * Ticks spanned by a notated value. A dot adds half again, a second dot a
+ * quarter. A dotted 64th would not be integral, so it does not exist here.
  */
 export function ticksOf(v: NoteValue): number {
   const base = BASE_TICKS[v.base];
@@ -63,12 +50,8 @@ export function ticksOf(v: NoteValue): number {
 }
 
 /**
- * Duration to notated value. There is no tie-break here because two distinct
- * values can never measure the same: a value is its base times 1, 3/2 or 7/4,
- * the bases are all powers of two apart, and 3/2 and 7/4 are not powers of
- * two. A collision would therefore mean the note-value system had changed
- * underneath this map, which is worth failing loudly for rather than
- * resolving by whichever entry happened to be written first.
+ * Duration to notated value. Two distinct values can never measure the same,
+ * so a collision means the value system changed and is thrown rather than resolved.
  */
 const VALUE_BY_TICKS = new Map<number, NoteValue>();
 for (const base of NOTE_BASES) {
@@ -92,14 +75,9 @@ export function valueOfTicks(ticks: number): NoteValue | null {
 }
 
 /**
- * Express an arbitrary duration as notated values to be tied together,
- * longest first. Used wherever a duration is produced by arithmetic — a note
- * split at a barline, the remainder of a bar — rather than chosen from the
- * cell library.
- *
- * Tuplet members do not come through here. A triplet eighth is 560 ticks,
- * which is not a multiple of a 64th and has no tied equivalent; it carries its
- * own value plus a tuplet ratio instead.
+ * Express an arbitrary duration as tied notated values, longest first, for
+ * durations produced by arithmetic rather than chosen from the cell library.
+ * Tuplet members do not come through here: they carry their own ratio.
  */
 export function tiedValues(ticks: number): NoteValue[] {
   if (ticks <= 0) throw new Error(`Cannot notate ${ticks} ticks`);
@@ -150,14 +128,9 @@ export interface TimeSignature {
 const SUBDIVISION_DEPTH = 4;
 
 /**
- * The accent level between the downbeat and the beats, which quadruple meters
- * have and triple meters do not: beat three of a 4/4 bar is heard as a
- * secondary strong beat, and a generator that treats it like beat two writes
- * bars that scan wrong.
- *
- * It comes from the beam grouping where that is coarser than the beat — 5/4 as
- * 3+2 accents beat four — and from the midpoint otherwise, which is how 12/8
- * gets one despite beaming per beat.
+ * The accent level between the downbeat and the beats, such as beat three of
+ * 4/4. Taken from the beam grouping where it is coarser than the beat, and
+ * from the midpoint otherwise.
  */
 function secondaryAccents(beatStarts: number[], beamSpans: Array<readonly [number, number]>): number[] {
   const out = new Set<number>();
@@ -170,10 +143,8 @@ function secondaryAccents(beatStarts: number[], beamSpans: Array<readonly [numbe
 }
 
 /**
- * How a beat first divides. A beat worth several units of the denominator
- * divides into those units — a dotted quarter in 6/8 into three eighths, the
- * 3-group of a 2+2+3 seven-eight into three eighths — because that unit is
- * what the meter is counted in. A beat worth one unit halves instead.
+ * How a beat first divides: into its denominator units when it holds several
+ * (a dotted quarter in 6/8 into three eighths), otherwise in half.
  */
 function firstDivisor(unitsInBeat: number): number {
   return unitsInBeat > 1 ? unitsInBeat : 2;
@@ -218,8 +189,7 @@ function simple(id: string, numerator: number, denominator: number, beamGroups?:
   const barTicks = beat * numerator;
   const beatStarts = Array.from({ length: numerator }, (_, i) => i * beat);
   const beatDurations = beatStarts.map(() => beat);
-  // 4/4 beams in half-bars: four eighths under one beam is what a reader
-  // expects, and beaming them per quarter looks fussy.
+  // 4/4 beams in half-bars, which is what a reader expects.
   const groups = beamGroups ?? (numerator === 4 && denominator === 4 ? [2, 2] : beatStarts.map(() => 1));
   const beamSpans = spansFromGroups(groups, beat);
   const { levels, beatWeight } = buildLevels(beatStarts, beatDurations, beatStarts.map(() => 1), beamSpans);
@@ -290,14 +260,9 @@ export function timeSignature(id: string): TimeSignature {
 }
 
 /**
- * How strong a position in the bar is. The downbeat scores highest, then the
- * beats, then each division below them; a tick that falls on no grid line at
- * all scores 0.
- *
- * The rhythm generator and the melody generator's "chord tones on strong
- * beats" rule both read this. Two definitions of a strong beat would silently
- * drift apart, and the resulting bug would sound like bad taste rather than
- * like an error.
+ * How strong a position in the bar is: downbeat highest, then beats, then
+ * each division; off-grid ticks score 0. The single definition both rhythm
+ * and melody generators read, so the two cannot drift apart.
  */
 export function metricWeight(ts: TimeSignature, tick: number): number {
   const t = ((tick % ts.barTicks) + ts.barTicks) % ts.barTicks;

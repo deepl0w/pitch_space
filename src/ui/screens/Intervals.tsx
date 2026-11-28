@@ -25,11 +25,8 @@ const DIRECTIONS: ReadonlyArray<{ value: IntervalDirection; label: string }> = [
 ];
 
 /**
- * Where the page opens, from a `focus` of `m3:up` or `unison`.
- *
- * Anything it does not recognise opens the page as it would open bare, rather
- * than on a guess: `ui/reference.ts` only sends ids it has checked, so a miss
- * here is a page reached some other way.
+ * Where the page opens, from a `focus` of `m3:up` or `unison`. Anything
+ * unrecognised opens the page as it would open bare.
  */
 function opening(focus: string | undefined): { semitones: number; direction: IntervalDirection } {
   const [slug, direction] = (focus ?? '').split(':');
@@ -108,10 +105,8 @@ export function Intervals({ focus }: { focus?: string }) {
       />
 
       {/*
-        The same songs a wrong answer offers two of, all of them, with where
-        in the song when it is not the opening. A falling interval lists the
-        falling tunes, because the rising ones put the wrong contour in the
-        ear; together reads the rising row, as the hint does.
+        A falling interval lists falling tunes, so the contour in the ear is
+        right; together reads the rising row, as the hint does.
       */}
       <h2 className="section">Songs that have it</h2>
       {songs.length === 0

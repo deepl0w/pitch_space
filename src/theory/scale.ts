@@ -1,10 +1,8 @@
 import { type Letter, type Pitch, accidentalGlyph, midiOf, pitchFromDiatonic, diatonicOf } from './pitch';
 
 /**
- * A scale is defined by two parallel patterns: how far each degree sits above
- * the root in semitones, and how far it sits in staff steps. The second is what
- * makes the spelling come out right — a C blues scale wants Gb and G, not F# and
- * G, because the flat fifth is a lowered fifth degree and not a raised fourth.
+ * A scale as two parallel patterns: semitones and staff steps above the root.
+ * The steps fix the spelling: a C blues scale wants Gb, a lowered fifth, not F#.
  */
 export interface ScaleType {
   id: string;
@@ -44,8 +42,7 @@ export const SCALE_TYPES: readonly ScaleType[] = [
 
   scale('major_pentatonic', 'Major Pentatonic', [0, 2, 4, 7, 9], [0, 1, 2, 4, 5], 'pentatonic'),
   scale('minor_pentatonic', 'Minor Pentatonic', [0, 3, 5, 7, 10], [0, 2, 3, 4, 6], 'pentatonic'),
-  // The blues scale puts two notes on the fifth degree: a lowered one and a
-  // natural one. That duplicated step is the whole point of the scale.
+  // Two notes on the fifth degree, lowered and natural, by design.
   scale('blues', 'Blues', [0, 3, 5, 6, 7, 10], [0, 2, 3, 4, 4, 6], 'pentatonic'),
 
   scale('whole_tone', 'Whole Tone', [0, 2, 4, 6, 8, 10], [0, 1, 2, 3, 4, 5], 'symmetric'),
@@ -70,12 +67,8 @@ export function scaleType(id: string): ScaleType {
 /**
  * The scale a type is played as on the way down.
  *
- * Itself for every type but one. Melodic minor raises its sixth and seventh
- * to lead up to the tonic and has no reason to keep them coming down, so in
- * the classical form it descends as the natural minor — the same notes, which
- * is why a descending run of one *is* the other by ear. The jazz form keeps
- * the raised notes both ways; this app follows the classical one, by the
- * user's choice on 19 October.
+ * Itself for every type but melodic minor, which descends as the natural
+ * minor in the classical form this app follows.
  */
 export function descendingType(type: ScaleType): ScaleType {
   return type.id === 'melodic_minor' ? scaleType('natural_minor') : type;

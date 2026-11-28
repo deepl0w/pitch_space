@@ -2,19 +2,10 @@ import type { SettingField, SettingOption } from '../../exercises/types';
 import { Field, OneOf, Panel, Toggle } from '../controls';
 
 /**
- * One settings panel for every exercise type.
- *
- * It renders a list of {@link SettingField} descriptions and knows nothing
- * about any particular exercise, which is the other half of what makes the
- * sixth exercise type cheap: a new type contributes a list, not a component.
- *
- * Built on the shared controls rather than beside them. `Panel`, `Field` and
- * `Picker` are what every other screen's panel is made of, and a second set
- * of the same markup here is how two panels start to drift apart under one
- * stylesheet. The chip list below is the one piece that is genuinely this
- * panel's own — nothing else in the app offers a multi-select — and it sits
- * inside a `Field` like everything else, because `.panel .field:has(.chips)`
- * is what gives the chips a row to themselves.
+ * One settings panel for every exercise type, rendered from a list of
+ * {@link SettingField} descriptions, so a new type contributes a list rather
+ * than a component. Chips sit inside a `Field` so `.panel .field:has(.chips)`
+ * gives them their own row.
  */
 export function SettingsPanel<S>({ fields, settings, onChange }: {
   fields: readonly SettingField<S>[];
@@ -23,30 +14,12 @@ export function SettingsPanel<S>({ fields, settings, onChange }: {
 }) {
   return (
     <Panel>
-      {/*
-        A field that cannot affect the next question is not shown. It is
-        worse than a missing control, because it invites the user to set
-        something and then ignores them — key identification asked by ear
-        left its clef and its read-source enabled and inert.
-      */}
+      {/* A field that cannot affect the next question is hidden, not left inert. */}
       {runs(fields.filter((field) => field.relevant?.(settings) ?? true)).map((run, index) => (
         run[0].kind === 'toggle'
-          /*
-            A run of toggles is one row of chips, not one row each. They
-            are independent settings and they read as a list of things
-            that are in play — the same shape as a multi-select, which is
-            the same decision. Grouping them is also what keeps the first
-            of them off the end of whatever chip row came before.
-          */
+          // A run of toggles shares one row of chips. Not a `Field`: each
+          // toggle already carries the `field` class, so this is only a layout group.
           ? (
-            /*
-              A caption and the run under it. Deliberately not a
-              `Field`: a toggle *is* a setting and already carries the
-              `field` class, so wrapping the run in another one would
-              put two fields on the screen for one control and break
-              the panel's own count of itself. This is a layout group,
-              which is what it looks like.
-            */
             <div
               className="chips-group"
               key={`toggles-${index}`}
@@ -93,15 +66,8 @@ export function SettingsPanel<S>({ fields, settings, onChange }: {
                 ? field.options(settings) : field.options}
               chosen={field.selected(settings)}
               onChange={(next) => onChange(field.apply(settings, next))}
-              /*
-                Asked rather than assumed. Some fields refuse a selection
-                — unticking the last mode would leave the generator
-                nothing to draw from, so `apply` hands back the settings
-                unchanged. That refusal is right and it was invisible:
-                the chip took the tap, nothing moved, and nothing said
-                why. Putting the question to the field keeps the policy
-                where it was and only makes it legible.
-              */
+              // Asked rather than assumed: some fields refuse a selection
+              // (e.g. the last mode), and the chip should show that.
               accepts={(next) => {
                 const after = field.selected(field.apply(settings, next));
                 return after.length === next.length
@@ -111,7 +77,7 @@ export function SettingsPanel<S>({ fields, settings, onChange }: {
           </Field>
         );
       case 'toggle':
-        // Handled above, as part of its run.
+        // Rendered above, as part of its run.
         return null;
     }
   }
@@ -131,12 +97,8 @@ function runs<S>(fields: readonly SettingField<S>[]): SettingField<S>[][] {
 }
 
 /**
- * Every option visible at once, because the thing being chosen is the size of
- * the pool and a closed dropdown hides it.
- *
- * The selection is rebuilt from the option order rather than by pushing onto
- * the current list, so what gets stored does not depend on the order the user
- * happened to click.
+ * Every option visible at once, since the size of the pool is what is chosen.
+ * The selection follows option order, not click order.
  */
 function Chips({ options, chosen, onChange, accepts }: {
   options: readonly SettingOption[];
@@ -160,8 +122,7 @@ function Chips({ options, chosen, onChange, accepts }: {
             className={on ? 'chip on' : 'chip'}
             aria-pressed={on}
             disabled={refused}
-            // Said in words as well as in the disabled state, which a screen
-            // reader announces as "unavailable" without saying what for.
+            // A screen reader says "unavailable" without saying why.
             title={refused ? `${option.label} cannot be turned off — something must stay on` : undefined}
             onClick={() => onChange(next)}
           >

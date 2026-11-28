@@ -4,20 +4,9 @@ import {
 import type { Synth } from '../output/synth';
 
 /**
- * The one part of calibration that needs a device, kept as small as it can be.
- *
- * Everything that decides anything lives in `dsp/calibration.ts`, which is
- * pure and tested against recordings with known latencies. This file plays
- * clicks, records, and hands both to that. It is deliberately thin because
- * **it cannot be tested here**: headless Chrome has no audio device and
- * Node has no `AudioContext`, so the only honest verification is a person
- * with a phone. ADR 0008 made that argument for the tuner's detector and it
- * applies unchanged.
- *
- * It is also the first thing in the app to ask for a microphone, which makes
- * it the first use of the capture layer ADR 0012 specified. The seam it
- * establishes — raw samples and a sample rate, nothing else — is the one the
- * rest of capture will widen.
+ * The device half of calibration: play clicks, record, and hand both to the
+ * pure `dsp/calibration.ts`. Kept thin because it cannot be tested without a
+ * real audio device (ADR 0008). Raw samples and a rate are the capture seam (ADR 0012).
  */
 
 /** How many clicks, and how far apart. */
@@ -28,15 +17,7 @@ const LEAD_SECONDS = 0.35;
 /** Long enough for the last click's echo to arrive however slow the device. */
 const TAIL_SECONDS = 0.8;
 
-/**
- * The longest the whole thing may take, whatever the audio graph is doing.
- *
- * The run is 5.35 s of scheduled sound and the wait is computed from the
- * audio clock, so in principle it cannot overrun. In practice a user
- * watched it sit past forty seconds, and a setup screen with no way out is
- * worse than one that admits defeat. A ceiling costs nothing when the
- * normal path takes a third of it.
- */
+/** A ceiling on the whole run, so a stalled audio graph still yields a way out. */
 const DEADLINE_SECONDS = 20;
 
 /** A bright, short click. High, because a room's noise is mostly low. */
@@ -62,13 +43,8 @@ export interface MeasureDeps {
 }
 
 /**
- * The capture constraints, which matter more here than anywhere.
- *
- * All three processors off. The tuner measured the same tone at −26 dBFS
- * through a processed source and −59 dBFS through a raw one, and echo
- * cancellation in particular would do exactly the wrong thing to this
- * measurement: it exists to remove the speaker's output from the
- * microphone's input, and the speaker's output *is* the signal.
+ * All three processors off: echo cancellation would remove the very signal
+ * being measured, and processing changes the level drastically.
  */
 const CONSTRAINTS: MediaStreamConstraints = {
   audio: {
@@ -80,10 +56,7 @@ const CONSTRAINTS: MediaStreamConstraints = {
 
 /**
  * Play clicks, record them coming back, and say what the round trip cost.
- *
- * Resolves with a refusal rather than rejecting, because every way this can
- * fail is something to tell the user about rather than an exception for a
- * boundary to swallow.
+ * Resolves with a refusal rather than rejecting, so every failure reaches the user.
  */
 export async function measureInputLatency(deps: MeasureDeps): Promise<MeasureOutcome> {
   const getMedia = deps.getMedia
@@ -102,9 +75,7 @@ export async function measureInputLatency(deps: MeasureDeps): Promise<MeasureOut
   try {
     return await Promise.race([
       run(deps.synth, stream),
-      // Resolves rather than rejects: a timeout is a thing to tell the user
-      // about, not an exception for a boundary to swallow — the same rule
-      // every other failure here follows.
+      // Resolves rather than rejects, like every other failure here.
       new Promise<MeasureOutcome>((resolve) => {
         setTimeout(
           () => resolve({ ok: false, reason: 'timed-out' }),
@@ -113,19 +84,13 @@ export async function measureInputLatency(deps: MeasureDeps): Promise<MeasureOut
       }),
     ]);
   } finally {
-    // Always, including when the estimate throws: a live microphone after a
-    // settings screen has closed is the kind of thing a user notices in
-    // their browser's tab indicator and does not forgive.
+    // Always release the microphone, including when the estimate throws.
     for (const track of stream.getTracks()) track.stop();
   }
 }
 
 async function run(synth: Synth, stream: MediaStream): Promise<MeasureOutcome> {
-  // `prepare` rather than reading `audioContext`, which is null until
-  // something has played. Calibration records before it hears anything, so
-  // on a fresh page that read gave null and this reported the browser as
-  // unable to record — in a browser that was perfectly willing. Found by
-  // the user role, against a real microphone, on the first sweep.
+  // `prepare`, not `audioContext`, which is null until something has played.
   let context: AudioContext;
   try {
     context = await synth.prepare();
@@ -138,17 +103,13 @@ async function run(synth: Synth, stream: MediaStream): Promise<MeasureOutcome> {
   if (!recorder) return { ok: false, reason: 'unsupported' };
 
   const chunks: Float32Array[] = [];
-  // The recording's own zero. Every trial time below is relative to this, so
-  // the estimator's two timelines are the same one — the correspondence it
-  // says it cannot check for itself.
+  // The recording's own zero, so trial times and samples share one timeline.
   const startedAt = context.currentTime;
   recorder.onaudioprocess = (event) => {
     chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
   };
   source.connect(recorder);
-  // Through a silent gain rather than straight to the destination:
-  // ScriptProcessor needs a sink to pull it, and routing the microphone to
-  // the speakers during a latency test would be a feedback loop.
+  // A silent sink: ScriptProcessor needs pulling, and the speakers would feed back.
   const sink = context.createGain();
   sink.gain.value = 0;
   recorder.connect(sink);
@@ -191,12 +152,7 @@ function join(chunks: readonly Float32Array[]): Float32Array {
   return out;
 }
 
-/**
- * Telling "you said no" from "there is nothing to record with".
- *
- * Worth the branch because the remedies are different and neither is
- * guessable: one is a permission to grant, the other is a device to plug in.
- */
+/** Tells "you said no" from "there is nothing to record with", since the remedies differ. */
 function permissionReason(error: unknown): MeasureFailure {
   const name = (error as { name?: string } | null)?.name;
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'no-permission';

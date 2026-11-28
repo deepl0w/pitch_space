@@ -17,9 +17,8 @@ const FAMILIES = ['common', 'mode', 'pentatonic', 'symmetric', 'exotic'] as cons
 const entry = entryFor('scales');
 
 /**
- * `focus` is a scale id and `tonic` a note name, from `ui/reference.ts` when
- * this page is opened from an answer; they decide where the page starts and
- * nothing after.
+ * `focus` is a scale id and `tonic` a note name, from `ui/reference.ts`; they
+ * set where the page starts and nothing after.
  */
 export function Scales({ focus, tonic }: { focus?: string; tonic?: string }) {
   const [tonicName, setTonicName] = useState(
@@ -35,13 +34,8 @@ export function Scales({ focus, tonic }: { focus?: string; tonic?: string }) {
 
   const tonicPitch = tonicFor(tonicName);
   const type = SCALE_TYPES.find((s) => s.id === scaleId)!;
-  /*
-    The signature of the scale on screen, not of a key chosen beside it.
-    Picking a *key* here and a scale separately let the two disagree: A♭
-    minor with the major scale drew seven flats over A♭ major and then three
-    naturals to take them back, which is not how anyone writes A♭ major.
-    Most scales have no signature at all, and `undefined` says so.
-  */
+  // The signature of the scale on screen, not of a separately chosen key,
+  // so the two cannot disagree. Most scales have none.
   const key = signatureKey(tonicPitch, scaleId);
 
   const pitches = useMemo(() => {
@@ -56,8 +50,7 @@ export function Scales({ focus, tonic }: { focus?: string; tonic?: string }) {
     [pitches],
   );
   const spec = useMemo(() => ({ notes, clef, key }), [notes, clef, key]);
-  // The descending form, which is the same notes for every type but melodic
-  // minor: that one comes down as the natural minor, as the exercise plays it.
+  // Melodic minor descends as the natural minor; every other type is unchanged.
   const descending = useMemo(() => {
     const one = spellScale({ ...tonicPitch, octave }, descendingType(type));
     return [...one, { ...one[0], octave: one[0].octave + 1 }]

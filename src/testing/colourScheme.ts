@@ -1,13 +1,6 @@
 /**
- * A matchMedia jsdom does not have, that a test can drive.
- *
- * Notation is redrawn rather than restyled when the theme changes — the ink is
- * read from the stylesheet and handed to VexFlow at draw time — so a test that
- * cannot flip the scheme cannot see whether the redraw happens at all.
- *
- * Only `(prefers-color-scheme: dark)` is answered meaningfully; every other
- * query reports no match, which is what jsdom's absent implementation amounted
- * to anyway.
+ * A drivable matchMedia for jsdom, so tests can check notation redraws on a
+ * theme change. Only `(prefers-color-scheme: dark)` can match.
  */
 const DARK = '(prefers-color-scheme: dark)';
 

@@ -14,10 +14,7 @@ const DIAGRAMS: ReadonlyArray<{ value: Diagram; label: string }> = [
   { value: 'guitar', label: 'Guitar' },
 ];
 
-/**
- * Which instrument to draw on, stored as an app preference so it holds on
- * every reference page — a guitarist should not have to ask on each one.
- */
+/** Which instrument to draw on, stored as an app preference so it holds on every page. */
 export function DiagramPicker() {
   const diagram = useSettings((s) => s.doc.appearance.diagram);
   return (
@@ -31,20 +28,12 @@ export function DiagramPicker() {
 }
 
 /**
- * The notes on the chosen instrument, beside the stave, or nothing.
- *
- * `root` is drawn in the accent so the shape can be read from where it
- * starts, which is how either instrument is learned.
- */
-/**
- * How the guitar marks the notes. `map` is every position of every note by
- * name, for a scale or chord; `sounding` marks only where these exact notes
- * are and dims the other positions, for an interval, whose subject is the
- * distance. Required, not defaulted: a default would be the next page's
- * silent choice. The keyboard always marks the exact notes.
+ * How the guitar marks notes: `map` shows every position by name (scales,
+ * chords); `sounding` marks only these exact notes (intervals).
  */
 export type Marking = 'map' | 'sounding';
 
+/** The notes on the chosen instrument, or nothing; `root` is accented. */
 export function InstrumentDiagram({ pitches, root, label, marking }: {
   pitches: readonly Pitch[];
   root: Pitch;
@@ -64,10 +53,7 @@ const WHITE_H = 96;
 const BLACK_W = 14;
 const BLACK_H = 60;
 
-/**
- * A keyboard with the exact notes marked — the octave they sound in, not
- * just their names, because on a piano that is where the hand goes.
- */
+/** A keyboard with the exact notes marked, in the octave they sound. */
 export function Keyboard({ pitches, root, label }: {
   pitches: readonly Pitch[];
   root: Pitch;
@@ -119,12 +105,7 @@ const STRING_GAP = 18;
 const NUT_X = 28;
 const MARKERS = [3, 5, 7, 9, 12];
 
-/**
- * A guitar neck with every place these notes fall, to the twelfth fret.
- *
- * Highest string at the top, as a guitarist looking down at the neck sees it
- * and as tablature writes it.
- */
+/** A guitar neck to the twelfth fret, highest string at the top as in tablature. */
 export function Fretboard({ pitches, root, label, marking }: {
   pitches: readonly Pitch[];
   root: Pitch;
@@ -134,16 +115,8 @@ export function Fretboard({ pitches, root, label, marking }: {
   const names = spelledNames(pitches);
   const rootPc = pc(midiOf(root));
   const sounding = new Set(pitches.map(midiOf));
-  /*
-    A sounding note the neck cannot reach — below the low E, or past the
-    twelfth fret — has no position to mark, and a diagram with nothing
-    marked reads as one that failed to draw. Said in words instead, which
-    teaches something true about the instrument.
-  */
-  //
-  // Judged by the positions themselves, not by the neck's lowest and
-  // highest notes: those agree only while adjacent strings overlap, which
-  // standard tuning does and a wide alternate tuning need not (architect).
+  // Notes the neck cannot reach are named in a caption instead. Judged by the
+  // positions themselves, since a tuning's strings need not overlap.
   const positions = fretPositions(pitches);
   const reachable = new Set(positions.map((at) => at.midi));
   const lowest = GUITAR_TUNING[0];
@@ -201,9 +174,7 @@ export function Fretboard({ pitches, root, label, marking }: {
             ? 'below the lowest string'
             : midiOf(p) > GUITAR_TUNING[GUITAR_TUNING.length - 1] + FRETS
               ? 'above the twelfth fret'
-              // Unreachable under standard tuning, whose strings overlap.
-              // Kept for an alternate tuning with a gap, where without it
-              // the sentence would claim "above the twelfth fret" wrongly.
+              // Only reachable with an alternate tuning whose strings leave a gap.
               : 'between the strings\' reach'}`).join('; ')}
           {' '}— not on this neck, so only its other places are shown.
         </figcaption>

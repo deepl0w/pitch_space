@@ -20,11 +20,7 @@ const DEGREES: Degree[] = [1, 2, 3, 4, 5, 6, 7];
 /** Title and lede come from the menu, so the card and this page cannot drift. */
 const entry = entryFor('key-chords');
 
-/**
- * `focus` is a key id and `mark` a numeral, from `ui/reference.ts` when this
- * page is opened from an answer: the key the question was in, and the chord
- * it was about. They decide where the page starts and nothing after.
- */
+/** `focus` (key id) and `mark` (numeral) come from `ui/reference.ts` and set only the starting state. */
 export function KeyChords({ focus, mark }: { focus?: string; mark?: string }) {
   const [keyIdValue, setKeyIdValue] = useState(
     () => ALL_KEYS.some((k) => keyId(k) === focus) ? focus! : 'C_major',
@@ -51,39 +47,15 @@ export function KeyChords({ focus, mark }: { focus?: string; mark?: string }) {
     });
   }, [key, table, octave]);
 
-  /*
-    The chord the question was about, among the seven, or none.
-
-    Matched as the numeral is written, so a numeral the key does not
-    supply — V/V, bVII, the harmonic minor's V — marks nothing rather than
-    the diatonic chord on its degree, which would be a different chord
-    claiming to be the one asked. Seventh chords are written differently
-    from triads, so switching to sevenths takes the mark off; it is a
-    triad that was asked.
-
-    The key is held for the same reason, and it has to be held separately:
-    the numeral alone matches wherever the picker happens to be, so a
-    learner who looked up A minor's `v` and then browsed to E minor was
-    told B minor was the one asked. The numeral a key does not supply
-    arrives at the same place from the other side — the harmonic minor's
-    `V` marks nothing in A minor and would find itself a chord in C major.
-    A mark that travels is the error this comment already rejects, by a
-    route the numeral test alone cannot see.
-  */
+  // The asked chord, matched by written numeral so a non-diatonic one marks
+  // nothing, and only in the asked key so the mark does not travel.
   const [markKey] = useState(keyIdValue);
   const marked = keyIdValue !== markKey
     ? -1
     : chords.findIndex(({ numeral: n }) => numeralText(n) === mark);
   const markedAt = marked < 0 ? null : marked;
-  /*
-    Shown on the instrument from the start, and only at the start.
-
-    The latch closes on the first render whether or not there is a mark.
-    Closed only by a match, it stayed armed through every render that did
-    not match, and returning to the asked key brings the mark back — so it
-    would fire then and replace whichever chord the reader had picked in
-    the meantime. Found by tester.
-  */
+  // Seed the instrument with the mark on the first render only, match or not,
+  // so returning to the asked key never overrides the reader's choice.
   const [shownSeeded, setShownSeeded] = useState(false);
   if (!shownSeeded) {
     setShownSeeded(true);

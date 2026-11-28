@@ -12,10 +12,7 @@ function latencySince(firstHeardAt: number | null): { latencyMs?: number } {
   return firstHeardAt === null ? {} : { latencyMs: Date.now() - firstHeardAt };
 }
 
-/**
- * Remounted per exercise by the screen, which is why there is no reset: a
- * fresh question is a fresh component.
- */
+/** Remounted per exercise by the screen, so there is no reset. */
 export function DegreePrompt({
   exercise, settings, result, onRespond, audio, moveOn, answerStaff,
 }: PromptProps<DegreeSettings, DegreeExercise, DegreeResponse>) {
@@ -25,16 +22,13 @@ export function DegreePrompt({
   const reading = exercise.presentation === 'read';
   const key = ALL_KEYS.find((k) => keyId(k) === exercise.keyId)!;
 
-  // Moved on every play, so the box's wave follows the sound rather than
-  // only its own button — a question sounds itself on Start.
+  // Updated on every play, including autoplay, so the wave follows the sound.
   const [playedAt, setPlayedAt] = useState(0);
 
   function play() {
     setPlayedAt(Date.now());
     audio.play(degreeVoices(exercise));
-    // From the first hearing, not the last: someone who needed three listens
-    // has not answered quickly, and restarting the clock would record that
-    // they had.
+    // Latency runs from the first hearing, not the last.
     firstHeardAt.current ??= Date.now();
   }
 
@@ -64,14 +58,7 @@ export function DegreePrompt({
           : <>The key is established, then one note. Which degree was it?</>}
       </p>
 
-      {/*
-        A reading question has no sound box, and its stave still has to land.
-
-        The question's own stave goes null the moment it is answered and
-        `answerScore` takes over — so diverting that to the sound box took
-        the stave off a reading question altogether, which is what this
-        line is here to stop happening again.
-      */}
+      {/* A reading question has no sound box, so its answer stave goes here. */}
       {reading && answerStaff}
       {!reading && (
         <SoundBox

@@ -27,13 +27,8 @@ export function keyOptions() {
 }
 
 /**
- * The distinct notes a scale can be built on.
- *
- * Not `keyOptions`: thirty keys share eighteen tonic spellings, so offering
- * keys where only the tonic is used lists A♭ twice — once as A♭ major and
- * once as A♭ minor — and the two produce the *same* scale whenever the scale
- * is chosen separately. A picker whose two entries differ in what they claim
- * and not in what they draw is one the reader has to be wrong about.
+ * The distinct notes a scale can be built on. Not `keyOptions`, which would
+ * list each shared tonic twice (A♭ major and A♭ minor) for the same scale.
  */
 export const TONICS: readonly Pitch[] = ALL_KEYS.reduce<Pitch[]>((out, k) => {
   if (!out.some((t) => pitchName(t, false) === pitchName(k.tonic, false))) out.push(k.tonic);
@@ -45,11 +40,8 @@ export function tonicFor(name: string): Pitch {
 }
 
 /**
- * The mode a scale type is written in, for the two that are written in one.
- *
- * Everything else — the modes, the pentatonics, the symmetric and exotic
- * scales — has no key signature of its own, and inventing one for it would
- * put accidentals in the signature that the scale then has to cancel.
+ * The mode a scale type is written in, for the two that have a key
+ * signature; the rest would need accidentals cancelling their own signature.
  */
 const SIGNATURE_MODE: Readonly<Record<string, Mode>> = {
   major: 'major',
@@ -57,12 +49,8 @@ const SIGNATURE_MODE: Readonly<Record<string, Mode>> = {
 };
 
 /**
- * The key a scale on this tonic is written in, or nothing.
- *
- * Nothing is a real answer and the honest one for most scales: `Chords`
- * already draws its staves without a signature for exactly this reason, and
- * a C blues scale has no signature to draw. Returning `undefined` leaves the
- * accidentals on the notes, where they belong.
+ * The key a scale on this tonic is written in, or `undefined` to leave the
+ * accidentals on the notes, as most scales need.
  */
 export function signatureKey(tonic: Pitch, scaleId: string): Key | undefined {
   const mode = SIGNATURE_MODE[scaleId];

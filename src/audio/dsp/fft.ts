@@ -1,35 +1,13 @@
-/**
- * The one transform the analysis chain runs on, and the windowing it needs.
- *
- * Ported from the sibling tuner's `Fft.kt`, which ADR 0001 there describes as
- * the thing that makes YIN affordable at all: its difference function is
- * O(W·τmax) evaluated naively, and a cross-correlation through three
- * transforms brings a frame down to O(N log N).
- *
- * Twiddle factors and the bit-reversal permutation are precomputed per
- * instance, so a transform allocates nothing. That matters because the browser
- * runs this on an audio-rate hop inside a worker, where a garbage collection is
- * a dropped frame rather than a slow one.
- *
- * Everything here is arithmetic over typed arrays and nothing else (ADR 0001).
- */
+/*
+  The FFT and windowing for the analysis chain, ported from the sibling
+  tuner's `Fft.kt` (its ADR 0001). Tables are precomputed so a transform
+  allocates nothing: in the worker a GC pause is a dropped frame.
+*/
 
-/**
- * What the chain accepts as audio. `Float32Array` is what the platform hands
- * over; `Float64Array` is what the synthesised fixtures and the internals use,
- * and refusing one of them at the boundary would mean a copy per call.
- */
+/** Audio as the platform (`Float32Array`) or fixtures and internals (`Float64Array`) supply it. */
 export type Samples = Float32Array | Float64Array;
 
-/**
- * Smallest power of two at or above `n`.
- *
- * Written as a doubling loop rather than `2 ** Math.ceil(Math.log2(n))`
- * because the latter is a float round-trip: for an `n` that is already a power
- * of two, the answer depends on `Math.log2` landing exactly on an integer,
- * which is true on every engine today and is not something the frame size
- * should rest on.
- */
+/** Smallest power of two at or above `n`; a loop avoids relying on `Math.log2` being exact. */
 export function nextPow2(n: number): number {
   if (!Number.isFinite(n) || n <= 1) return 1;
   let size = 1;
@@ -37,11 +15,7 @@ export function nextPow2(n: number): number {
   return size;
 }
 
-/**
- * Power of two nearest `n` on a log scale, which is the one that matters when
- * the size stands for a duration: at 48 kHz a 23 ms frame wants 1114 samples,
- * and 1024 is 9% short of it where 2048 is 84% over.
- */
+/** Power of two nearest `n` on a log scale, which suits a size standing for a duration. */
 export function nearestPow2(n: number): number {
   const above = nextPow2(n);
   const below = above / 2;
@@ -53,14 +27,8 @@ export function isPow2(n: number): boolean {
 }
 
 /**
- * Periodic Hann window — `0.5·(1 − cos(2πi/N))`, dividing by `N` rather than
- * by `N − 1`.
- *
- * The symmetric form is the one in most textbooks and the wrong one for an
- * STFT. Only the periodic form satisfies constant overlap-add at a half-frame
- * hop: successive windows sum to exactly 1, so the spectral flux between two
- * frames measures a change in the signal rather than a change in how much of
- * the window each sample happened to sit under.
+ * Periodic Hann window, dividing by `N` not `N − 1`: only the periodic form
+ * sums to exactly 1 at a half-frame hop, which spectral flux relies on.
  */
 export function hannWindow(size: number): Float64Array {
   const w = new Float64Array(size);
@@ -154,13 +122,8 @@ export class Fft {
   }
 
   /**
-   * Transform of a real frame, written into the caller's `re`/`im`.
-   *
-   * This is the complex engine with a zeroed imaginary part rather than the
-   * packed half-size real transform. The packed form is about twice as fast
-   * and is worth having the day the chain is the bottleneck; today a frame
-   * costs three transforms inside a 46 ms hop and the simpler code is the one
-   * that is obviously correct.
+   * Transform of a real frame into the caller's `re`/`im`. Uses the complex
+   * engine rather than a packed real transform, for simplicity over speed.
    */
   forwardReal(samples: Samples, re: Float64Array, im: Float64Array): void {
     const { size } = this;
@@ -172,15 +135,7 @@ export class Fft {
     this.forward(re, im);
   }
 
-  /**
-   * Magnitude of each bin from DC to Nyquist inclusive — `size/2 + 1` of them.
-   *
-   * A real signal's spectrum is conjugate-symmetric, so the bins above Nyquist
-   * are the ones below it mirrored and carry no information. Returning only
-   * the half spares every caller from deciding where to stop, which is the
-   * sort of off-by-one that shows up as an onset detector counting every
-   * change twice.
-   */
+  /** Magnitude of each bin from DC to Nyquist inclusive (`size/2 + 1`); the rest mirror these. */
   magnitudes(samples: Samples, out?: Float64Array): Float64Array {
     const bins = this.size / 2 + 1;
     const result = out ?? new Float64Array(bins);

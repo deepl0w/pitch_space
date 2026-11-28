@@ -23,22 +23,14 @@ const PAGES: Record<
 
 /**
  * A reference page over the practice screen, opened on the thing just asked.
- *
- * A layer and not a route, which is the whole of the design: the round and
- * the session tally are state inside the practice screen, so navigating to
- * the reference and back gave a new question and a count reset to zero —
- * a learner who looked up the interval they had just missed lost the
- * question they wanted to understand. Over the top, the answer is still
- * there when the layer closes.
+ * A layer rather than a route, so the question and session tally survive.
  */
 export function ReferenceOverlay({ target, onClose }: {
   target: ReferenceTarget;
   onClose(): void;
 }) {
   const Page = PAGES[target.route];
-  // What the page played stops with it, as it does when a route is left;
-  // a scale running on under the question it was opened from would be
-  // heard as part of the question.
+  // Stop what the page played, so it is not heard as part of the question.
   useEffect(() => () => stopSound(), []);
   return (
     <Overlay label={entryFor(target.route).name} onClose={onClose}>

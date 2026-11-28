@@ -18,15 +18,8 @@ import { useSettings } from './state/settingsStore';
 import { progressStore } from './state/progressStore';
 import { DebugColours } from './ui/components/DebugColours';
 
-/**
- * Routing, such as it is.
- *
- * The hash rather than the History API, because this ships as a static bundle
- * to a PWA and inside a Capacitor shell, and neither has a server to rewrite
- * deep links back to index.html. A hash route survives a reload in both
- * without any configuration, which the History API would need and the
- * Capacitor one could not provide at all.
- */
+// Hash routing: neither the PWA nor a Capacitor shell has a server to
+// rewrite deep links back to index.html.
 function useRoute(): [string, (route: string) => void] {
   const read = () => window.location.hash.replace(/^#\/?/, '');
   const [route, setRoute] = useState(read);
@@ -38,15 +31,8 @@ function useRoute(): [string, (route: string) => void] {
   return [route, (next: string) => { window.location.hash = next ? `#/${next}` : ''; }];
 }
 
-/**
- * Every screen takes `go`, whether or not it uses it.
- *
- * One signature rather than two: a screen that wants to send the reader
- * somewhere else — settings pointing at calibration — should not have to
- * reach for `window.location` and keep a second copy of what a route is.
- * A reference page also takes a `focus` when it is opened from an answer
- * (`ui/reference.ts`); reached by its route it has none, and opens bare.
- */
+// Every screen takes `go`; reference pages also take a `focus` when opened
+// from an answer (`ui/reference.ts`).
 type ScreenProps = { go(route: string): void; focus?: string; tonic?: string; mark?: string };
 const SCREENS: Partial<Record<string, (props: ScreenProps) => React.ReactElement>> = {
   intervals: Intervals,
@@ -59,15 +45,8 @@ const SCREENS: Partial<Record<string, (props: ScreenProps) => React.ReactElement
   settings: Settings,
 };
 
-/**
- * Settings, in a layer over whatever is already on screen.
- *
- * `go` closes before it navigates: the two destinations reachable from
- * inside — calibration and the back link — are real route changes, and
- * leaving the layer open over the screen they land on would be a
- * settings panel floating above calibration with no way to tell which
- * one the Escape key belonged to.
- */
+// Settings in a layer over the current screen. The caller's `go` closes the
+// layer before navigating, so it never floats over the destination.
 function SettingsOverlay({ onClose, go }: { onClose(): void; go(route: string): void }) {
   return (
     <Overlay label="Settings" onClose={onClose}>
@@ -82,85 +61,33 @@ export default function App() {
   const Screen = SCREENS[route];
   const appearance = useSettings((state) => state.doc.appearance);
 
-  /*
-    The theme is an attribute on the document element, because that is what
-    the stylesheet reads: `system` sets none, so the media query decides,
-    and the other two pin it. Set here rather than in the settings screen
-    so it holds on a reload, when that screen is never rendered.
-  */
+  // `system` sets no attribute so the media query decides. Set here so it
+  // holds on reload, when the settings screen is not rendered.
   useEffect(() => {
     const root = document.documentElement;
     if (appearance.theme === 'system') root.removeAttribute('data-theme');
     else root.setAttribute('data-theme', appearance.theme);
   }, [appearance.theme]);
 
-  // Pushed into the engine rather than read by it: `audio/output/` may not
-  // import state, which is what keeps the whole engine testable off-browser.
+  // Pushed into the engine because `audio/output/` may not import state.
   useEffect(() => { appSynth.setVolume(appearance.volume); }, [appearance.volume]);
-  // Pushed on load as well as on change, for the same reason the volume
-  // is: a stored choice that only takes effect once you visit Settings
-  // is a stored choice the app ignores until you go looking for it.
   useEffect(() => { appSynth.setInstrument(appearance.instrument); }, [appearance.instrument]);
-  // A family id is what the menu links to; a member id is what links made
-  // before the families existed still carry. Both land on the practice
-  // screen rather than silently on the home one.
+  // Accepts a family id or an older member id; both open the practice screen.
   const exercise = findFamily(route);
 
-  // Notes are scheduled into the future against the audio clock, so leaving a
-  // screen does not stop the passage it started — it plays on over whatever
-  // comes next. Silence it on every route change.
+  // Scheduled notes outlive the screen that started them, so silence on every route change.
   useEffect(() => { stopSound(); }, [route]);
 
-  /*
-    Hydrate the attempt log once, here, rather than in the screen that
-    happens to need it first.
-
-    It used to be the practice screen's alone, which was true while that
-    was the only reader. The home screen now reports how far each line has
-    advanced, and with the load left where it was the figure appeared only
-    for someone who had already opened an exercise in that page session —
-    a returning learner's first sight of the app, which is the one case it
-    exists for, showed nothing. Found by reloading rather than by
-    navigating, which is why it was invisible while building it.
-
-    Once at the root also means the three-state contract holds everywhere:
-    a screen reads `loading` and then `ready`, instead of `loading`
-    forever because nobody asked.
-  */
+  // Hydrate the attempt log once at the root, so every screen (home included)
+  // sees `loading` then `ready` rather than waiting on whoever asks first.
   useEffect(() => { void progressStore.getState().load(); }, []);
 
   return (
-    /*
-      The practice route gets a shell rather than a page: a sidebar the
-      height of the window and a question beside it, each scrolling on
-      its own. `shell` is what turns the padding and the centred column
-      off so the grid can own the viewport; every other route is an
-      ordinary scrolling page and keeps them.
-    */
+    // `shell` lets the practice grid own the viewport; other routes are ordinary pages.
     <main className={exercise ? 'shell' : undefined}>
-      {/*
-        One cog, in one place, on every page.
-
-        It was the home screen's header control and then also the
-        practice layout's corner, which made it two controls doing one
-        job in two positions — and the practice one moved to the far
-        side of a phone's scroll when the columns stacked. Rendered here
-        it is outside every screen, so no screen's layout can move it
-        and no screen has to remember to offer it.
-
-        It opens settings over whatever is showing rather than
-        navigating, everywhere rather than only on an exercise: the
-        reason it must not navigate on a practice screen is that the
-        round would be discarded, and the reason to do the same
-        elsewhere is that one control should do one thing.
-      */}
-      {/*
-        A development-only colour workbench. `import.meta.env.DEV` is a
-        compile-time constant, so neither this nor the component survives a
-        production build — which is why it sits in the shell rather than
-        behind a setting: a setting would ship.
-      */}
+      {/* Dev-only; compiled out of production builds. */}
       {import.meta.env.DEV && <DebugColours />}
+      {/* One cog outside every screen; it opens an overlay so a practice round is not discarded. */}
       {route !== 'settings' && !settingsOpen && (
         <button
           type="button"
@@ -187,15 +114,6 @@ export default function App() {
         )
         : Screen ? <Screen go={go} /> : <Home go={go} />}
 
-      {/*
-        Everywhere, not only over an exercise.
-
-        The cog became persistent before this did, so on every page but
-        a practice one it hid itself — the cog is hidden while the layer
-        is open — and opened nothing. A control that vanishes and does
-        nothing is worse than one that is simply missing. The two
-        conditions have to be the same condition.
-      */}
       {settingsOpen && (
         <SettingsOverlay
           onClose={() => setSettingsOpen(false)}

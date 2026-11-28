@@ -11,36 +11,15 @@ import {
 const entry = entryFor('calibration');
 
 /**
- * What the round trip costs, measured or typed.
+ * What the round trip costs, measured or typed. See ADR 0018.
  *
- * The screen ADR 0018 is about. Three things it has to get right, none of
- * them about the measurement:
- *
- * **Not calibrated is a state, not a zero.** The readout says "not measured"
- * rather than "0 ms", because those are different facts and the second is a
- * claim about the user's hardware that nobody checked.
- *
- * **Nothing here is required.** A musician who opens this, reads it and
- * leaves has done nothing wrong, and the app says so rather than nagging.
- * Blocking a first exercise behind a setup step is a worse first run than
- * slightly-off rhythm scores.
- *
- * **A refusal is the normal outcome of a measurement in a noisy room**, so
- * the failure text is as carefully written as the success text and says what
- * to do differently.
+ * Not measured is a state, not zero; nothing here is required; and a refusal
+ * is a normal outcome, so its text says what to do differently.
  */
 export function Calibration({ measureWith = measureInputLatency }: {
-  /**
-   * Injected so a test can make the measurement fail, which is the one
-   * path that cannot be reached otherwise — the same reason a prompt is
-   * handed its `audio` and `measureInputLatency` is handed its `getMedia`.
-   */
+  /** Injected so a test can make the measurement fail. */
   measureWith?: typeof measureInputLatency;
-  /**
-   * Accepted and unused, because every screen is handed it. This one is
-   * reached from settings and its back link goes to the home screen like
-   * every other, which is the behaviour that was already there.
-   */
+  /** Accepted and unused, because every screen is handed it. */
   go?(route: string): void;
 } = {}) {
   const audio = useSettings((s) => s.doc.audio);
@@ -49,20 +28,8 @@ export function Calibration({ measureWith = measureInputLatency }: {
   const [typed, setTyped] = useState('');
 
   /**
-   * Always returns the button to a state the user can act from.
-   *
-   * It did not. `measureInputLatency` resolves with a refusal for every
-   * failure it anticipates, so this read as though it could not reject —
-   * but the audio graph it builds can throw, and then the await rejected,
-   * `setState('idle')` never ran, and the button sat on "Listening…" for
-   * ever with no error and no way back. Found by the user role, which saw
-   * it hang past forty seconds in a real room against a measurement that
-   * takes five.
-   *
-   * The `finally` is the fix and the `catch` is the courtesy: a screen
-   * that stops responding tells the user nothing, and the one thing it can
-   * always say is that the automatic path did not work and the box below
-   * still does.
+   * Always returns the button to a usable state: the audio graph can throw,
+   * and without the `finally` the button would stay on "Listening…".
    */
   async function measure() {
     setState('measuring');
@@ -99,9 +66,7 @@ export function Calibration({ measureWith = measureInputLatency }: {
           title="Current setting"
           items={[
             {
-              // Null and zero read differently on purpose. "Not measured" is
-              // the honest description of most devices, and "0 ms" would be
-              // a claim about hardware nobody checked.
+              // "0 ms" would be a claim about hardware nobody checked.
               primary: audio.inputLatencyMs === null
                 ? 'Not measured'
                 : `${audio.inputLatencyMs.toFixed(0)} ms`,
@@ -112,11 +77,6 @@ export function Calibration({ measureWith = measureInputLatency }: {
           ]}
         />
 
-        {/*
-          The lede above already says what the delay is. This says what it
-          costs you to leave it unmeasured, which is the different half —
-          the two were near-identical sentences one above the other.
-        */}
         <p className="secondary">
           Until it is measured, rhythm exercises judge your timing without
           allowing for it, so you may read as slightly late when you were
@@ -176,11 +136,8 @@ export function Calibration({ measureWith = measureInputLatency }: {
 }
 
 /**
- * What the attempt produced, said in the user's terms.
- *
- * A refusal gets as much room as a success, and names the remedy rather than
- * the cause: "something else may be making noise nearby" is actionable and
- * "interquartile range exceeded tolerance" is not.
+ * What the attempt produced, in the user's terms: a refusal names the remedy
+ * rather than the cause.
  */
 function Verdict({ outcome }: { outcome: MeasureOutcome }) {
   if (outcome.ok) {

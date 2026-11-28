@@ -1,25 +1,9 @@
 import { TICKS_PER_QUARTER, type NoteValue, type TimeSignature, valueOfTicks } from '../theory/meter';
 
 /**
- * The rhythmic cell library.
- *
- * Real rhythm is not a random walk over note values; it is built from a stock
- * of figures that players already have in their hands. Generating from a
- * catalogue of those figures is what makes a bar scan, and it is also what
- * makes a constraint mean something: "no tuplets" or "one syncopation a
- * bar" is a slice of this list rather than a separate mechanism.
- *
- * Each cell carried a `grade` as well, and a selector asked for all the
- * cells at or below a number. That ordering was one person's judgement of
- * how advanced each figure is, offered as the only way into the library,
- * so a learner who wanted to drill a dotted figure had to accept
- * everything judged easier than it. The tags say what a figure *is* —
- * even, dotted, syncopated, tuplet, rest, sustained — and that is what a
- * caller selects on now.
- *
- * Cells are written against a reference beat and scaled to whatever beat the
- * meter actually has, so one `[8 8]` serves a quarter-note beat in 4/4 and a
- * half-note beat in 2/2.
+ * The rhythmic cell library: stock figures players already know, so bars
+ * scan and constraints are slices of one list. Selected by tag, not by grade.
+ * Cells are written against a reference beat and scaled to the meter's beat.
  */
 
 export type CellTag = 'even' | 'rest' | 'dotted' | 'syncopated' | 'tuplet' | 'sustained';
@@ -73,11 +57,7 @@ function cell(
   return { id, name, beats, kind, events, tags };
 }
 
-/**
- * Grades, and what each one adds. The progression is the one a method book
- * uses: whole bars before beats, beats before divisions, divisions before
- * dots, dots before syncopation, syncopation before tuplets.
- */
+/** The catalogue, grouped by the beat kind each cell is written for. */
 export const CELLS: readonly RhythmCell[] = [
   // --- simple beat -------------------------------------------------------
   cell('q', 'Beat', 1, 'simple', [note(Q)], ['even', 'sustained']),
@@ -103,8 +83,7 @@ export const CELLS: readonly RhythmCell[] = [
   cell('dq_e', 'Dotted quarter and eighth', 2, 'simple', [note(Q + E), note(E)], ['dotted', 'sustained']),
   cell('q_ee', 'Beat then two evens', 2, 'simple', [note(Q), note(E), note(E)], ['even']),
   cell('ee_q', 'Two evens then beat', 2, 'simple', [note(E), note(E), note(Q)], ['even', 'sustained']),
-  // The canonical 4/4 syncopation. It spans two beats and cannot be built
-  // from two one-beat cells without inventing a tie across the beat.
+  // Spans two beats; two one-beat cells could not build it without a tie.
   cell('e_q_e', 'Syncopation across the beat', 2, 'simple', [note(E), note(Q), note(E)], ['syncopated', 'sustained']),
   cell('qr_q', 'Rest then beat', 2, 'simple', [rest(Q), note(Q)], ['rest', 'sustained']),
   cell('q_qr', 'Beat then rest', 2, 'simple', [note(Q), rest(Q)], ['rest']),
@@ -125,13 +104,7 @@ export const CELLS: readonly RhythmCell[] = [
   cell('eee_dq', 'Divided then held', 2, 'compound', [note(E), note(E), note(E), note(Q + E)], ['even', 'sustained']),
 ];
 
-/**
- * The cells written for a kind of beat.
- *
- * Exported rather than filtered inline where the generator needs it, so the
- * subset property can be asserted directly against the real sets instead of
- * inferred from a sample of generated bars.
- */
+/** The cells written for a kind of beat; exported so tests can assert on the real sets. */
 export function cellsOfKind(kind?: RhythmCell['kind']): RhythmCell[] {
   return CELLS.filter((c) => kind === undefined || c.kind === kind);
 }
@@ -158,12 +131,8 @@ export function scaleCell(cell: RhythmCell, beatTicks: number): CellEvent[] {
 }
 
 /**
- * The notated value for a cell event.
- *
- * Read from the event's real duration, not from the reference beat it was
- * written against: a cell scaled onto the eighth-note beat of a 7/8 bar is
- * notated in eighths, and un-scaling it first would write quarters. Only a
- * tuplet separates sounding from written, which is what the ratio is for.
+ * The notated value for a cell event, read from its real (scaled) duration.
+ * Only a tuplet separates sounding from written.
  */
 export function valueForEvent(event: CellEvent): NoteValue | null {
   const written = event.tuplet

@@ -12,26 +12,16 @@ import {
 } from './templates';
 
 /**
- * Harmony generation, in four stages that happen in this order for reasons
- * no chord-to-chord process can supply.
+ * Harmony generation, in four stages:
  *
- * 1. **The phrase plan**, decided before a single chord exists. Eight bars is
- *    a period or a sentence; four is two two-bar halves. This stage *is*
- *    phrase rhythm, and nothing downstream could recover it — a Markov chain
- *    over chords produces joins that are locally plausible and a whole that
- *    means nothing.
- * 2. **Filling**, from the template corpus where one fits and from a
- *    two-level functional machine otherwise, or at a rate, so the corpus
- *    cannot simply be memorised.
- * 3. **Transformations**, applied to a sequence that already exists, because
- *    a secondary dominant's legitimacy depends entirely on what follows it
- *    and so cannot be decided inline.
- * 4. **Cadence enforcement**, a hard assignment rather than a probability, so
- *    "every progression cadences" is true by construction rather than likely.
+ * 1. The phrase plan, decided before any chord, since phrase rhythm cannot be
+ *    recovered from chord-to-chord choices.
+ * 2. Filling, from the template corpus or a two-level functional machine.
+ * 3. Transformations over the finished sequence, because a secondary
+ *    dominant's legitimacy depends on what follows it.
+ * 4. Cadence enforcement, a hard assignment so every progression cadences.
  *
- * Everything is symbolic until the last moment: the numeral is the thing the
- * generator reasons about and `realizeNumeral` spells it, which is why V/V in
- * C comes out D–F#–A (ADR 0004).
+ * Numerals stay symbolic until `realizeNumeral` spells them (ADR 0004).
  */
 
 // ---- What comes out ------------------------------------------------------
@@ -48,12 +38,7 @@ export interface HarmonyEvent {
   cadence?: CadenceType;
   source: 'template' | 'functional';
   templateId?: string;
-  /**
-   * The style this chord was written in, carried per event rather than per
-   * exercise so the one rule with a style exception — the V–IV retrogression,
-   * idiomatic in blues and a mistake everywhere else — can be checked on the
-   * chords themselves.
-   */
+  /** Per event, so the blues exception to the V–IV rule can be checked on the chords. */
   tags: readonly StyleTag[];
 }
 
@@ -92,20 +77,8 @@ export interface HarmonyOptions {
   bars: number;
   form?: PhraseForm;
   /**
-   * Which traditions the progressions may be quoted from. Empty or absent
-   * means all of them.
-   *
-   * This replaced a `grade: number`, and the replacement is the point
-   * rather than the mechanism. One ordinal gated six unrelated
-   * decisions — which templates, which chords are in the vocabulary,
-   * sevenths at cadences, the Picardy third, sevenths on applied
-   * dominants, and the Neapolitan — so asking for any one of them meant
-   * accepting the other five, and asking for a plain blues was
-   * impossible because blues sat at a grade that had already turned on
-   * things a blues does not use.
-   *
-   * Every one of those is now its own option below. Nothing here is a
-   * level, and none of them implies another.
+   * Which traditions the progressions may be quoted from; empty or absent
+   * means all. Each device below is its own option and none implies another.
    */
   styles?: readonly StyleTag[];
   /** How often a phrase is improvised by the state machine rather than quoted. */
@@ -113,15 +86,7 @@ export interface HarmonyOptions {
   allowAppliedDominants?: boolean;
   allowBorrowed?: boolean;
   allowInversions?: boolean;
-  /**
-   * Seventh chords: ii7, V7, the half-diminished ii, and a seventh on a
-   * cadential dominant or an applied one.
-   *
-   * One option rather than four, because a corpus that uses sevenths
-   * uses them in all those places and a learner who wants them wants
-   * them wherever they belong. Splitting it further would be
-   * configurability for its own sake.
-   */
+  /** Seventh chords: ii7, V7, the half-diminished ii, and sevenths on cadential or applied dominants. */
   sevenths?: boolean;
   /** The diminished triads: ii° in minor and vii° in major. */
   diminished?: boolean;
@@ -161,13 +126,7 @@ function formsFor(bars: number, style?: StyleTag): Array<{ value: PhraseForm; we
 }
 
 /**
- * The plan, chosen before any chord exists.
- *
- * A period is an antecedent that asks a question with a half cadence and a
- * consequent that answers it with a perfect authentic one. A sentence states
- * a basic idea, restates it, and then spends twice as long getting to the
- * close. Both are shapes of a whole phrase, which is exactly why they are
- * decided here rather than falling out of chord choices later.
+ * The phrase plan (period, sentence, single or blues), chosen before any chord exists.
  */
 export function planPhrases(
   rng: Rng,
@@ -178,24 +137,17 @@ export function planPhrases(
 ): PhrasePlan {
   const { bars } = options;
   if (bars < 2) throw new Error(`A progression needs at least two bars; asked for ${bars}`);
-  // One style shapes the form; several do not, because a twelve-bar blues
-  // form is a claim about blues and not about "blues or jazz or folk".
+  // Only a single style shapes the form.
   const available = formsFor(bars, options.styles?.length === 1 ? options.styles[0] : undefined);
   const requested = options.form;
   const form = requested !== undefined && available.some((f) => f.value === requested)
     ? requested
     : weightedPick(rng, available);
 
-  // The blues turnaround lands on the dominant, so that is the form's own
-  // close rather than a weaker version of a perfect cadence.
+  // The blues turnaround lands on the dominant.
   const close = options.cadences?.final ?? (form === 'blues' ? 'HC' : 'PAC');
-  // A plagal close is approached from the subdominant, and a dominant moving
-  // to a subdominant is the one join this generator refuses. Inside a phrase
-  // `planCadence` repairs that by putting a tonic in front of the IV, but a
-  // consequent of two chords has no room for one and the chord in front of
-  // its subdominant is the antecedent's own cadence — locked, and restored by
-  // the second pass if anything overwrites it. So a period that closes
-  // plagally asks its question with the weak authentic cadence instead.
+  // A half cadence before a plagal close would put a locked V straight before
+  // the IV in a short consequent, so the antecedent uses an IAC instead.
   const asked = options.cadences?.antecedent ?? 'HC';
   const half: CadenceType = close === 'PC' && asked === 'HC' ? 'IAC' : asked;
 
@@ -249,15 +201,7 @@ interface Context {
   diminished: boolean;
   picardy: boolean;
   neapolitan: boolean;
-  /**
-   * Resolved once, so corpus selection and the transformation passes agree
-   * about what was asked for (ADR 0017).
-   *
-   * Resolving them at the two use sites separately is how they came to
-   * disagree in the first place: the pass read the option and the query
-   * did not read it at all, so the flags excluded nothing and only
-   * declined to add.
-   */
+  /** Resolved once, so corpus selection and the transformation passes agree (ADR 0017). */
   allowApplied: boolean;
   allowBorrowed: boolean;
 }
@@ -269,11 +213,9 @@ type MachineFunction = 'tonic' | 'predominant' | 'dominant';
 /**
  * Function to function, before any chord is chosen.
  *
- * The one hard rule is the gap in the dominant row: **D never returns to PD**.
- * The V–IV retrogression is the single most audible mistake a naive generator
- * makes, and no weight small enough to be tasteful is small enough to be rare
- * over thousands of bars, so it is absent rather than unlikely. Blues is the
- * exception and asks for it by name.
+ * D never returns to PD: the V–IV retrogression is absent rather than merely
+ * unlikely, since any small weight still occurs over thousands of bars. Blues
+ * asks for it by name.
  */
 const TRANSITIONS: Record<MachineFunction, Array<{ value: MachineFunction; weight: number }>> = {
   tonic: [{ value: 'tonic', weight: 2 }, { value: 'predominant', weight: 5 }, { value: 'dominant', weight: 3 }],
@@ -288,20 +230,7 @@ interface PoolEntry {
   typeId: string;
   chromaticAlter?: number;
   weight: number;
-  /**
-   * The option this chord waits for, or absent for one always in play.
-   *
-   * Read off the chord rather than off a tier. These carried a
-   * `minGrade` — ii7 and V7 at 4, ii° at 5, iiø7 and vii° at 6 — and the
-   * numbers were describing the chord's quality in every case: the ones
-   * at 4 are sevenths and the ones at 5 and 6 are diminished. Saying so
-   * costs a word and means a user who wants sevenths gets sevenths
-   * rather than sevenths and whatever else grade 4 included.
-   *
-   * iii had a grade of its own and now has no gate at all. It is a plain
-   * diatonic triad; nothing about it needs permission, and it was at 4
-   * because 4 was where the list had got to.
-   */
+  /** The option this chord waits for, read off its quality; absent if always in play. */
   needs?: 'sevenths' | 'diminished';
 }
 
@@ -315,14 +244,9 @@ function p(
 /**
  * Chord within function, the second level.
  *
- * A degree appears in more than one pool on purpose: vi after a tonic is
- * prolonging it, vi before ii is behaving as a predominant, and the function
- * the chord was drawn for is written onto the numeral rather than left to the
- * default, which reads the degree alone and cannot tell those apart (ADR 0004).
- *
- * The minor dominant is major in every pool here. vii° in minor is built on
- * the raised seventh, which the degree root does not supply, so it carries the
- * alteration explicitly.
+ * A degree may sit in several pools (vi as tonic or predominant), so the
+ * function it was drawn for is written onto the numeral (ADR 0004). vii° in
+ * minor carries the raised seventh explicitly.
  */
 const POOLS: Record<Mode, Record<MachineFunction, PoolEntry[]>> = {
   major: {
@@ -401,10 +325,7 @@ function fill(ctx: Context, plan: PhrasePlan, improviseRate: number): Slot[] {
   let afterDominant = false;
   for (const ph of plan.phrases) {
     if (ph.repeatOf !== undefined) {
-      // A sentence restates its basic idea. The copy is exact here and costs
-      // no draw from the Rng; the transformation passes below see it as two
-      // independent stretches of music and may vary the second, which is what
-      // a real sentence does anyway.
+      // An exact copy costing no Rng draw; later passes may vary it.
       byPhrase.push(byPhrase[ph.repeatOf].map((slot) => ({
         ...slot, numeral: { ...slot.numeral }, phrase: ph.index,
       })));
@@ -413,10 +334,7 @@ function fill(ctx: Context, plan: PhrasePlan, improviseRate: number): Slot[] {
     }
     const query = {
       bars: ph.bars, mode: ctx.mode, styles: ctx.styles, cadence: ph.cadence, afterDominant,
-      // The *resolved* values, not the raw options: a filter reading the
-      // raw option would exclude nothing whenever the caller left the flag
-      // unset while the pass below happily added the same chords. The
-      // query and the pass have to agree about what was asked for.
+      // The resolved values, so the query and the passes agree (ADR 0017).
       allowApplied: ctx.allowApplied, allowBorrowed: ctx.allowBorrowed,
       allowDiminished: ctx.diminished,
     };
@@ -474,8 +392,7 @@ function tonicNumeral(ctx: Context, inversion = 0, picardy = false): RomanNumera
 }
 
 function dominantNumeral(ctx: Context, existing?: RomanNumeral): RomanNumeral {
-  // Keep a seventh the corpus already wrote; a V7 rewritten as a bare triad is
-  // a cadence enforced at the cost of the chord it was enforcing.
+  // Keep a seventh the corpus already wrote.
   const keepSeventh = existing !== undefined && existing.degree === 5
     && existing.appliedTo === undefined
     && chordType(existing.typeId).family === 'seventh';
@@ -484,8 +401,7 @@ function dominantNumeral(ctx: Context, existing?: RomanNumeral): RomanNumeral {
 }
 
 function predominantNumeral(ctx: Context): RomanNumeral {
-  // iv6 before the dominant is the Phrygian half cadence, which is what a
-  // minor key does here and the reason this is not simply "ii6".
+  // iv6 in minor gives the Phrygian half cadence.
   if (ctx.mode === 'minor') return numeral(4, 'min', { inversion: 1, fn: 'predominant' });
   return numeral(2, 'min', { inversion: 1, fn: 'predominant' });
 }
@@ -499,13 +415,8 @@ function subdominantNumeral(ctx: Context): RomanNumeral {
 }
 
 /**
- * What a cadence will be, decided once.
- *
- * Separating the decision from the writing is what lets the writing happen
- * twice: once before the transformations, so an applied dominant can aim at a
- * cadential chord and know what it is aiming at, and once after, so no
- * transformation can have moved it. The second application is the guarantee,
- * and it draws nothing from the Rng, so it cannot disagree with the first.
+ * What a cadence will be, decided once: written before the transformations so
+ * an applied dominant knows its target, and asserted after them.
  */
 function planCadence(ctx: Context, slots: readonly Slot[], indices: readonly number[], cadence: CadenceType): CadenceWrite[] {
   const last = indices[indices.length - 1];
@@ -523,8 +434,7 @@ function planCadence(ctx: Context, slots: readonly Slot[], indices: readonly num
       writes.push({ index: penult, numeral: dominantNumeral(ctx, slots[penult].numeral) });
       break;
     case 'IAC':
-      // Imperfect by the inversion, which is why this one is exempt from the
-      // root-position rule the other authentic cadence insists on.
+      // Imperfect by the inversion.
       writes.push({ index: last, numeral: tonicNumeral(ctx, 1, picardy) });
       writes.push({ index: penult, numeral: dominantNumeral(ctx, slots[penult].numeral) });
       break;
@@ -541,10 +451,8 @@ function planCadence(ctx: Context, slots: readonly Slot[], indices: readonly num
       break;
   }
 
-  // Whatever now sits in front of the cadence must be able to precede it. A
-  // half cadence whose penultimate chord is also a dominant says nothing, and
-  // a dominant in front of the plagal subdominant is the retrogression this
-  // generator exists to avoid.
+  // A dominant in front of a half cadence says nothing, and one in front of
+  // the plagal IV is the retrogression.
   const written = new Set(writes.map((w) => w.index));
   const before = cadence === 'HC' ? penult : anteIndex;
   if (before !== undefined && !written.has(before)) {
@@ -559,24 +467,7 @@ function planCadence(ctx: Context, slots: readonly Slot[], indices: readonly num
   return writes;
 }
 
-/**
- * Write a slot unless a cadence owns it.
- *
- * Every transformation is supposed to leave locked slots alone, and four
- * of the five checked. `repairRetrogressions` did not: its `else` branch
- * rewrote the *second* chord of a pair with no check at all, so a locked
- * predominant following a locked dominant was silently overwritten — and
- * once the end-of-pipeline assertion existed, that became a thrown error
- * out of `generateHarmony` rather than a slightly odd chord.
- *
- * The invariant belongs on the write rather than on a sweep afterwards.
- * Routed through here a pass cannot forget the check, because there is
- * nowhere left to forget it, and a pass that tries becomes "this write
- * did nothing" instead of a crash three calls later.
- *
- * Found by the altitude review, against the comment one line above the
- * assertion claiming every mutator already checked.
- */
+/** Write a slot unless a cadence owns it, so no pass can forget the lock check. */
 function writeSlot(slot: Slot, numeral: RomanNumeral): void {
   if (slot.locked) return;
   slot.numeral = numeral;
@@ -599,13 +490,8 @@ const TONICISABLE: Record<Mode, readonly Degree[]> = {
 };
 
 /**
- * Applied dominants.
- *
- * This has to run over a finished sequence. Whether V/ii is a secondary
- * dominant or a wrong note depends entirely on whether ii comes next, and a
- * generator choosing chord by chord does not yet know. The chord before the
- * target is converted rather than a new one inserted, so the resolution is
- * guaranteed by construction instead of hoped for.
+ * Applied dominants, over the finished sequence: V/ii only makes sense if ii
+ * follows. The chord before the target is converted, so it always resolves.
  */
 function applyAppliedDominants(ctx: Context, slots: Slot[], rate: number): void {
   for (let i = 1; i < slots.length - 1; i++) {
@@ -622,11 +508,8 @@ function applyAppliedDominants(ctx: Context, slots: Slot[], rate: number): void 
 
 function borrowedOptions(ctx: Context): Array<{ value: RomanNumeral; weight: number }> {
   const out: Array<{ value: RomanNumeral; weight: number }> = [];
-  // The half-diminished ii is a borrowing *and* a diminished chord, so it
-  // waits for both switches. A chord that two settings each describe has
-  // to satisfy both or one of them is not telling the truth — turning
-  // diminished triads off and still hearing ii° because borrowing was on
-  // is the same complaint ADR 0017 makes, one level down.
+  // The half-diminished ii is both borrowed and diminished, so it needs both
+  // switches (ADR 0017).
   if (ctx.mode === 'major') {
     out.push({ value: numeral(4, 'min', { fn: 'predominant' }), weight: 5 });
     if (ctx.diminished) {
@@ -652,12 +535,8 @@ function borrowedOptions(ctx: Context): Array<{ value: RomanNumeral; weight: num
 }
 
 /**
- * Borrowed chords, and only in place of a predominant.
- *
- * Swapping one predominant for another cannot create the V–IV retrogression,
- * because whatever was legal in front of the chord that was there is legal in
- * front of this one. Borrowing onto a tonic could, which is why it does not
- * happen here.
+ * Borrowed chords, only in place of a predominant, which cannot create a
+ * V–IV retrogression.
  */
 function applyBorrowing(ctx: Context, slots: Slot[], rate: number): void {
   const options = borrowedOptions(ctx);
@@ -666,8 +545,7 @@ function applyBorrowing(ctx: Context, slots: Slot[], rate: number): void {
     if (here.locked) continue;
     if (here.numeral.fn !== 'predominant' || here.numeral.appliedTo !== undefined) continue;
     if (here.numeral.chromaticAlter !== 0) continue;
-    // Moving the root of a chord an applied dominant is aiming at would leave
-    // that dominant resolving nowhere.
+    // Do not move the target of an applied dominant.
     if (slots[i - 1].numeral.appliedTo !== undefined) continue;
     if (!chance(ctx.rng, rate)) continue;
     here.numeral = { ...weightedPick(ctx.rng, options) };
@@ -703,12 +581,8 @@ export function isSixFour(n: RomanNumeral): boolean {
 /**
  * Which of the two legal six-fours this is, or null.
  *
- * A triad in second inversion is a dissonance that has to be explained. Only
- * two explanations are accepted anywhere: the cadential six-four, which sits
- * on a strong beat over the bass of the dominant it is about to become, and
- * the passing six-four, whose bass walks in and out by step in one direction.
- * Everything else is the commonest artefact a chord generator produces, and
- * refusing it is what this function is for.
+ * Cadential: on a strong beat over the bass of the dominant that follows.
+ * Passing: the bass steps in and out in one direction.
  */
 export function sixFourKind(
   key: Key, ts: TimeSignature, startTick: number,
@@ -719,8 +593,7 @@ export function sixFourKind(
   const after = next === undefined ? undefined : bassStep(key, next);
   if (next !== undefined && after === bass
     && next.fn === 'dominant' && next.appliedTo === undefined && next.inversion === 0
-    // Stronger than a plain beat: the downbeat everywhere, and the half-bar
-    // accent in the meters that have one.
+    // Stronger than a plain beat.
     && metricWeight(ts, startTick) >= beatLevel(ts) + 1) {
     return 'cadential';
   }
@@ -733,14 +606,8 @@ export function sixFourKind(
 }
 
 /**
- * Whether inverting this chord would strand the six-four in front of it.
- *
- * A six-four is legal because of where its bass came from and where it goes,
- * and the chord it goes to is the one this pass is about to move. The pass
- * walks forwards, so that chord is still in root position when the six-four
- * is approved and may be inverted one step later — which turns a passing
- * six-four's descent into a neighbour, or takes the dominant out from under a
- * cadential one, leaving a second inversion with no explanation at all.
+ * Whether inverting this chord would strand the six-four in front of it,
+ * which was approved while this chord was still in root position.
  */
 function strandsPrecedingSixFour(
   ctx: Context, slots: readonly Slot[], index: number, replacement: RomanNumeral,
@@ -751,13 +618,7 @@ function strandsPrecedingSixFour(
     slots[index - 2]?.numeral, before.numeral, replacement) === null;
 }
 
-/**
- * Inversions, chosen to turn a bass leap into a bass step.
- *
- * Nothing is inverted for variety. An inversion has to shorten the bass line
- * measurably and produce a real step on one side of the chord, which is the
- * only reason a figured bass exists in the first place.
- */
+/** Inversions, only where they turn a bass leap into a step, never for variety. */
 function applyInversions(ctx: Context, slots: Slot[], rate: number): void {
   for (let i = 1; i < slots.length - 1; i++) {
     const here = slots[i];
@@ -779,9 +640,7 @@ function applyInversions(ctx: Context, slots: Slot[], rate: number): void {
         continue;
       }
       const step = bassStep(ctx.key, candidate);
-      // A seventh in the bass is a dissonance in the lowest voice and has
-      // nowhere to go but down a step. Inverting that far to fix a leap and
-      // leaving the dissonance hanging trades one fault for a worse one.
+      // A seventh in the bass must resolve down a step.
       if (inversion === size - 1 && chordType(candidate.typeId).family === 'seventh'
         && stepDelta(step, after) !== -1) continue;
       const stepwise = Math.abs(stepDelta(before, step)) === 1 || Math.abs(stepDelta(step, after)) === 1;
@@ -795,17 +654,9 @@ function applyInversions(ctx: Context, slots: Slot[], rate: number): void {
 }
 
 /**
- * The last word on the retrogression.
- *
- * Neither the machine nor the corpus produces D→PD, but enforcement can:
- * replacing a half cadence's penultimate dominant with a predominant leaves
- * whatever was in front of it sitting on a V–IV join. Rather than unwind that
- * inside the cadence logic, it is repaired here, by turning whichever of the
- * pair a cadence does not own into a tonic.
- *
- * This runs *before* the transformations, not after, so that an applied
- * dominant is never aimed at a chord that is about to be replaced. Blues keeps
- * its V–IV, which is idiomatic there and a mistake everywhere else.
+ * Repairs V–IV joins that cadence enforcement can create, by turning the
+ * unlocked chord of the pair into a tonic. Runs before the transformations so
+ * no applied dominant aims at a replaced chord. Blues keeps its V–IV.
  */
 function repairRetrogressions(ctx: Context, slots: Slot[]): void {
   for (let i = 0; i + 1 < slots.length; i++) {
@@ -814,9 +665,7 @@ function repairRetrogressions(ctx: Context, slots: Slot[]): void {
     if (a.numeral.fn !== 'dominant' || a.numeral.appliedTo !== undefined) continue;
     if (b.numeral.fn !== 'predominant' || b.numeral.appliedTo !== undefined) continue;
     if (a.tags.includes('blues') && b.tags.includes('blues')) continue;
-    // Prefer rewriting the dominant; fall back to the predominant. Where
-    // a cadence owns both, neither moves and the retrogression stands —
-    // which is honest, and is what the lock means.
+    // Where a cadence owns both, neither moves.
     if (!a.locked) writeSlot(a, tonicNumeral(ctx));
     else writeSlot(b, tonicNumeral(ctx));
   }
@@ -838,11 +687,7 @@ export function generateHarmony(rng: Rng, options: HarmonyOptions): Harmony {
     ts: options.timeSignature,
     styles: options.styles,
     modalMinorV: options.modalMinorV ?? false,
-    // Every device is off unless asked for. Under `grade` these defaulted
-    // on above a threshold, so a caller that named none of them still got
-    // whatever its number happened to buy; now a caller that names none
-    // gets plain diatonic harmony, which is the thing you can describe
-    // without reference to a table.
+    // Every device is off unless asked for.
     sevenths: options.sevenths ?? false,
     diminished: options.diminished ?? false,
     picardy: options.picardy ?? false,
@@ -857,7 +702,7 @@ export function generateHarmony(rng: Rng, options: HarmonyOptions): Harmony {
   const slots = fill(ctx, plan, options.improviseRate ?? 0.35);
   layOut(slots, ctx.ts);
 
-  // Decided once and written twice: see planCadence.
+  // Decided once, written here and asserted below: see planCadence.
   const writes: CadenceWrite[] = [];
   const cadenceAt: Array<{ index: number; cadence: CadenceType }> = [];
   for (const ph of plan.phrases) {
@@ -873,21 +718,8 @@ export function generateHarmony(rng: Rng, options: HarmonyOptions): Harmony {
   if (ctx.allowBorrowed) applyBorrowing(ctx, slots, 0.25);
   if (options.allowInversions ?? false) applyInversions(ctx, slots, 0.6);
 
-  // The transformations above are written to leave locked slots alone, and
-  // this is what makes that a fact rather than a convention.
-  //
-  // An assertion rather than a second `applyCadences`, which is what stood
-  // here. That call could not fail: every mutator checks `locked`, so each
-  // slot it rewrote already held the value it was writing. Its own comment
-  // called it "the guarantee" and it was a repair — and a repair is the
-  // worst of the three options for exactly the case it exists for. Add a
-  // transformation that forgets the `locked` check and the overwrite
-  // silently undoes its work on the cadence chords, the generator looks
-  // right, the new pass is ineffective on the chords that matter most, and
-  // nothing says so. Deleting it would at least let the damage show;
-  // asserting names it.
-  //
-  // Found by the architect reading the pipeline against its own header.
+  // Asserted rather than re-applied, so a pass that ignores `locked` fails
+  // loudly instead of being silently undone.
   for (const write of writes) {
     const held = slots[write.index].numeral;
     if (held !== write.numeral) {

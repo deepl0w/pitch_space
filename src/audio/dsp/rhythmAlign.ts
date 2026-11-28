@@ -1,105 +1,33 @@
 /**
- * What the player played, set against what the exercise asked for.
+ * What the player played, set against what the exercise asked for: which
+ * attack answers which written note, which notes were missed, and which
+ * attacks were extra. Pure arithmetic over arrays (ADR 0001).
  *
- * Takes two ascending lists of times in seconds — the grid the exercise
- * writes and the attacks `detectOnsets` found — and says which played attack
- * answers which written note, which written notes nothing answers, and which
- * attacks answer nothing. Pure arithmetic over arrays (ADR 0001); it knows
- * nothing about notation, tempo maps or scoring policy.
- *
- * ## Why this is dynamic programming and not nearest neighbour
- *
- * The obvious implementation walks the written notes and takes the nearest
- * attack to each. It is wrong in a way that flatters the player: nothing stops
- * one attack being the nearest to two written notes, so a performance that
- * played four notes where eight were written can be reported as eight notes
- * all present and slightly off. The error it hides is the one the exercise
- * exists to catch.
- *
- * Nearest-neighbour the other way round — walk the attacks, take the nearest
- * written note — hides the mirror image of the same error, and consuming each
- * match greedily merely makes which error you get depend on the order you
- * happened to iterate in.
- *
- * What is actually wanted is the single best one-to-one, order-preserving
- * correspondence between the two lists, and that is the sequence-alignment
- * problem: every written note is matched, missed, or displaced by an attack
- * that was inserted. A Needleman–Wunsch table over the two lists finds the
- * cheapest such correspondence in O(n·m), which for a bar of music is
- * nothing, and the traceback is the report.
- *
- * Order-preserving is not an incidental property of the method, it is the
- * other half of the point. Music is a sequence: an attack cannot answer the
- * fourth written note if the attack after it answers the second.
- *
- * docs/adr/0009 records the decision, what it costs, and the mutations each
- * part of it was checked against.
+ * Sequence alignment (Needleman–Wunsch) rather than nearest neighbour,
+ * because nearest neighbour lets one attack answer two notes and so hides
+ * exactly the missing notes the exercise exists to catch. See ADR 0009.
  */
 
 /**
- * Half-width of the window a played attack may land in and still be the note
- * that was written, as a fraction of the beat.
- *
- * A quarter of a beat is the gap at which a listener stops hearing a late
- * note as late and starts hearing it as the next subdivision: half of the
- * distance to the neighbouring eighth. Any wider and two adjacent eighths
- * compete for the same attack; the alignment would still be one-to-one, but
- * the grading would stop meaning anything.
- *
- * It is a window sized for eighths, and at a tempo fast enough to be reading
- * sixteenths it is as wide as a whole sixteenth. The alignment is still
- * one-to-one there, so no note is double-counted, but a sixteenth played a
- * full subdivision late would still score. A separate window keyed to the
- * shortest value the exercise actually contains would be the repair, and it
- * wants the exercise to say what that value is.
+ * Half-width of the window a played attack may land in, as a fraction of the
+ * beat: half the distance to the neighbouring eighth. Sized for eighths, so
+ * it is loose for fast sixteenths.
  */
 const TOLERANCE_BEATS = 0.25;
 
-/**
- * …but never wider than this, however slow the music.
- *
- * At 40 bpm a quarter of a beat is 375 ms, and nobody hears a note 375 ms
- * late as on time. 100 ms is the figure the rest of the chain is already
- * built around: it is four hops of the onset detector, comfortably more than
- * the 20 ms or so the detector itself places an attack to, and it is about
- * where two sounds stop being heard as simultaneous.
- */
+/** …but never wider than this, however slow the music. */
 const TOLERANCE_CEILING_SECONDS = 0.1;
 
 /**
- * What an unmatched note costs the alignment, against a scale on which a
- * perfectly placed note costs nothing and one at or beyond the edge of the
- * window costs 1.
- *
- * This number decides one thing, and it is worth being explicit about which.
- * When a played attack is too far from the written note to score, the
- * alignment has two ways to describe it: call it that note, played badly, or
- * call the note missed and the attack extra. The first costs 1, the second
- * costs 2·`GAP_COST`.
- *
- * Any value strictly between 0.5 and 1 gives the same answer, which is the
- * answer wanted: a *lone* wild attack is still reported as the note it was
- * nearest to, with its error, because "one note, badly late" is a smaller
- * claim than "a note missing and a different note added"; but as soon as two
- * or more consecutive notes would have to be described that way, one dropped
- * note explains all of them at once and the alignment says so and re-aligns
- * the rest. 0.75 is the middle of that interval.
- *
- * It is not a tuned constant and there is nothing to measure it against — the
- * interval is the decision, and both of its ends are asserted. Swept against
- * the suite, 0.5 up to but not including 1 is green; 0.5 itself survives only
- * on the tie-break below, which is why the honest statement of the rule is
- * the open interval. See docs/adr/0009.
+ * What an unmatched note costs, on a scale where a perfect match costs 0 and
+ * one at the window's edge costs 1. Any value in the open interval (0.5, 1)
+ * reports a lone wild attack as that note played badly, but re-aligns as
+ * soon as two notes in a row would need that. See ADR 0009.
  */
 const GAP_COST = 0.75;
 
 export interface RhythmAlignOptions {
-  /**
-   * Seconds per beat at the tempo the exercise is set at. Sets the window,
-   * which is why it is required rather than defaulted: a tolerance that
-   * silently assumed 60 bpm would grade a presto exercise against a largo
-   * window.
-   */
+  /** Seconds per beat at the exercise's tempo; required because it sets the window. */
   beatSeconds: number;
   /** Overrides the window the tempo would give. Seconds, half-width. */
   toleranceSeconds?: number;
@@ -114,13 +42,7 @@ export interface MatchedOnset {
   playedSeconds: number;
   /** Played minus expected, so positive is late and negative is early. */
   errorSeconds: number;
-  /**
-   * 1 for an attack dead on the beat, falling to 0 at the edge of the window
-   * and staying there. Graded rather than pass/fail because the edge of the
-   * window is not a musical event: a note 99 ms late and a note 101 ms late
-   * were played the same way, and a score that jumps between them is telling
-   * the player about the threshold rather than about their playing.
-   */
+  /** 1 dead on the beat, falling smoothly to 0 at the window's edge. */
   score: number;
 }
 
@@ -132,27 +54,13 @@ export interface RhythmAlignment {
   extra: number[];
   /** The window actually used, whether derived or passed in. */
   toleranceSeconds: number;
-  /**
-   * Mean *signed* error over the matched notes, which separates lag from
-   * scatter: a player consistently 40 ms behind the click reports +0.04 here
-   * with every individual error near it, where a player who is merely untidy
-   * reports something near zero with the individual errors spread either
-   * side. The two want different advice.
-   *
-   * `0` when nothing matched, which is also what a perfectly placed
-   * performance reports; `matched.length` is what distinguishes them.
-   */
+  /** Mean signed error over matched notes, separating lag from scatter; 0 when none matched. */
   meanErrorSeconds: number;
 }
 
 /**
- * The window for a tempo: a quarter of a beat, never more than 100 ms.
- *
- * Deliberately not a straight fraction of the beat. Scaling all the way down
- * is right — at 200 bpm a quarter beat is 75 ms and a sixteenth is 75 ms, so
- * the window has to shrink or adjacent notes compete — but scaling all the
- * way up is not, because human timing perception does not get looser just
- * because the music is slow.
+ * The window for a tempo: a quarter of a beat, never more than 100 ms,
+ * because timing perception does not loosen when the music is slow.
  */
 export function toleranceFor(beatSeconds: number): number {
   if (!Number.isFinite(beatSeconds) || beatSeconds <= 0) {
@@ -184,12 +92,7 @@ const STEP_EXTRA = 2;
 
 /**
  * The cheapest one-to-one, order-preserving correspondence between a written
- * grid and a set of played attacks.
- *
- * Both lists are in seconds and must be ascending; `detectOnsets` already
- * returns its onsets that way. Neither is required to be non-empty — a player
- * who played nothing reports every written note missed, which is a real
- * answer and not an error.
+ * grid and played attacks. Both in ascending seconds; either may be empty.
  */
 export function alignRhythm(
   expected: readonly number[],
@@ -206,9 +109,7 @@ export function alignRhythm(
   const n = expected.length;
   const m = played.length;
   const width = m + 1;
-  // What a pairing costs: 0 dead on, 1 at the edge of the window, and no more
-  // than 1 however far past it — past the window the pairing scores nothing,
-  // and how much nothing it scores is not a distinction worth paying for.
+  // 0 dead on, capped at 1 past the window's edge.
   const pairCost = (i: number, j: number) =>
     Math.min(1, Math.abs(played[j] - expected[i]) / toleranceSeconds);
 
@@ -227,9 +128,7 @@ export function alignRhythm(
       const match = cost[(i - 1) * width + (j - 1)] + pairCost(i - 1, j - 1);
       const missed = cost[(i - 1) * width + j] + GAP_COST;
       const extra = cost[i * width + (j - 1)] + GAP_COST;
-      // Ties are resolved match, then missed, then extra. They are ties by the
-      // measure above, so any of the three is as good an answer; what matters
-      // is that the same two lists always give the same one.
+      // Ties resolve match, missed, extra, so the result is deterministic.
       let best = match;
       let step = STEP_MATCH;
       if (missed < best) { best = missed; step = STEP_MISSED; }

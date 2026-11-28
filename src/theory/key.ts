@@ -15,11 +15,7 @@ function key(tonic: string, mode: Mode, accidentals: number): Key {
   return { tonic: parsePitch(tonic + '4'), mode, accidentals };
 }
 
-/**
- * Every key signature from seven flats to seven sharps, in both modes. Keys
- * past six accidentals are included because sight-reading practice at the hard
- * end is exactly where they are worth meeting.
- */
+/** Every key signature from seven flats to seven sharps, in both modes. */
 export const MAJOR_KEYS: readonly Key[] = [
   key('Cb', 'major', -7), key('Gb', 'major', -6), key('Db', 'major', -5),
   key('Ab', 'major', -4), key('Eb', 'major', -3), key('Bb', 'major', -2),
@@ -74,10 +70,8 @@ export function keyScaleType(k: Key): ScaleType {
 }
 
 /**
- * The seven diatonic pitches of the key, spelled, in one octave from the tonic.
- * Minor keys return the natural minor; the raised leading tone is applied by
- * whatever needs it (the dominant chord, a melodic cadence) rather than baked
- * in here, because it is a choice and not a property of the key.
+ * The seven diatonic pitches of the key, spelled, one octave from the tonic.
+ * Minor keys give the natural minor; the raised leading tone is left to callers.
  */
 export function keyPitches(k: Key): Pitch[] {
   return spellScale(k.tonic, keyScaleType(k));

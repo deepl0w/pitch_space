@@ -4,15 +4,7 @@ import {
   DEGREE_EXERCISE_ID, degreeItems, degreeQuestionSpec, degreeScoreSpec, degreeSettingsSchema, generateDegree, gradeDegree, type DegreeExercise, type DegreeResponse, type DegreeSettings,
 } from './degrees';
 
-/**
- * Functional ear training: hear a key, then name what a note is doing in it.
- *
- * The counterpart to interval identification rather than a replacement. The
- * movable-do tradition holds that intervals heard in isolation do not
- * transfer to reading real music and that hearing a pitch's function does;
- * that is a claim about what training works, not about what is worth
- * offering, so the app offers both and lets a learner find out.
- */
+/** Functional ear training: hear a key, then name what a note is doing in it. */
 export const degreeIdentification = defineExercise<
   DegreeSettings, DegreeExercise, DegreeResponse
 >({
@@ -20,8 +12,7 @@ export const degreeIdentification = defineExercise<
   name: 'Scale degrees',
   description: 'Hear a key established, then name what a note is doing in it.',
   presentations: ['listen', 'read'],
-  // Exact, which corrects the prediction in docs/IN-FLIGHT.md: that was
-  // about the rejected focus(settings) seam. See ExerciseSpec.prefer.
+  // See ExerciseSpec.prefer.
   aims: 'exact',
   settings: degreeSettingsSchema,
   generate: generateDegree,

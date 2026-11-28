@@ -1,14 +1,8 @@
 import { EXERCISE_FAMILIES } from '../exercises/registry';
 
 /**
- * What the home screen offers, and the single source of every title on it.
- *
- * A screen's name is not written twice. For an exercise it comes from the
- * exercise's own definition, which is what `PracticeScreen` puts in its
- * heading, so the card and the page it opens cannot drift apart. For a
- * reference screen the entry here is what the screen imports for its own
- * heading. Two strings that happen to match today are two strings that will
- * stop matching the first time one is edited.
+ * What the home screen offers, and the single source of every title on it, so
+ * a card and the screen it opens cannot drift apart.
  */
 export interface MenuEntry {
   route: string;
@@ -18,30 +12,15 @@ export interface MenuEntry {
   blurb: string;
   /** The longer line under the heading, where the screen wants one. */
   lede?: string;
-  /**
-   * The route to go back to, when it is not the home screen.
-   *
-   * Set where a screen is reached from somewhere other than home: audio
-   * calibration lives inside settings now, and its back link still said
-   * "Everything" and jumped two levels, which contradicts the hierarchy
-   * the cog had just established. The user role found it the hour after
-   * the cog landed.
-   */
+  /** The route to go back to, when it is not the home screen. */
   parent?: string;
 }
 
-/**
- * Blurbs live here rather than on the definition because they are a property
- * of the menu, not of the exercise. The *name* is the thing both the card and
- * the screen have to agree on, and that comes from the family.
- */
+/** Blurbs are a property of the menu, not the exercise; the name comes from the family. */
 const BLURBS: Record<string, string> = {
   'note-id': 'Name a note — by the distance to a reference, or by what it is '
     + 'doing in a key. By ear or on the staff.',
-  // Signature only. The by-ear mode went in ADR 0028 — it asked for absolute
-  // pitch — and the notes-without-signature mode went with it, because what
-  // it drew was a plain ascending scale whose answer is its own first note.
-  // The blurb outlived both and still offered all three.
+  // Signature only (ADR 0028).
   'key-id': 'Read a key signature and name the key it belongs to.',
   'progression-id': 'Hear a progression and name what each chord is doing in the key.',
   'scale-id': 'Name a scale from twenty types, in any key — by ear or off the staff.',
@@ -50,13 +29,8 @@ const BLURBS: Record<string, string> = {
 };
 
 /**
- * A card for each built *family*, titled by the family.
- *
- * One card per kind of practice rather than one per way of asking it: the
- * brief names six kinds, and a home screen listing nine cards for them
- * describes the implementation instead of the subject. Which way a question
- * is asked is chosen on the practice screen, where the rest of that
- * exercise's settings already are.
+ * A card for each built family, not each way of asking; the way is chosen on
+ * the practice screen.
  */
 const BUILT: MenuEntry[] = EXERCISE_FAMILIES.map((family) => ({
   route: family.id,
@@ -64,34 +38,12 @@ const BUILT: MenuEntry[] = EXERCISE_FAMILIES.map((family) => ({
   blurb: BLURBS[family.id] ?? family.members[0].description,
 }));
 
-/**
- * What the home screen offers: what is built, and nothing that is not.
- *
- * **There was a list of planned cards here, and sight reading was the only
- * thing ever in it.** It showed greyed out as "not built yet", so the shape
- * of the app was visible before it existed. Sight reading has since gone to
- * the backlog — very late, and possibly dropped (see `docs/ROADMAP.md`) —
- * so a card promising it was promising something that may never come. The
- * list emptied with it and went too, rather than staying as a mechanism for
- * nothing: a planned card now has to be argued for again by whoever wants
- * one, which is the right cost for a promise made on the front page.
- */
+/** What the home screen offers: what is built, and nothing that is not. */
 export const EXERCISE_MENU: readonly MenuEntry[] = BUILT;
 
 /**
- * Not an exercise and not a reference — and no longer drawn on the home
- * screen at all.
- *
- * These two were cards under a "Setup" heading, which offered the same
- * destination twice: Settings links to calibration and names it in its own
- * blurb. Settings is now a cog in the home header and calibration is reached
- * from inside it, so this list is no longer a menu. It stays because
- * `entryFor` is where both screens read their own title and lede, which is
- * what keeps a heading from drifting away from the thing that opened it.
- *
- * So adding an entry here does *not* put it on screen. Whatever route it
- * names has to be reachable from somewhere, or it is a screen with a title
- * and no door.
+ * Titles for settings and calibration, which are not drawn on the home screen.
+ * Adding an entry here does not put it on screen; its route needs a way in.
  */
 export const SETUP_MENU: readonly MenuEntry[] = [
   {

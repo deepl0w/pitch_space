@@ -11,21 +11,10 @@ import type {
   BaseSettings, ExerciseBase, ExerciseSpec, ItemId, Result, SettingsSchema,
 } from '../types';
 
-/**
- * Functional ear training: a key is established, then one note sounds, and
- * the answer is what that note is *doing* in the key.
- *
- * Distinct from interval identification on purpose, and the distinction is
- * the point of having both. Naming the gap between two notes is a
- * measurement; naming a degree is hearing a pitch's pull towards a tonic,
- * and the movable-do tradition holds that the first does not transfer to
- * reading real music while the second does. Whether that is right is a
- * question about what the app teaches, so the app offers both rather than
- * choosing.
- *
- * It is also a different question with different answers, which is why it is
- * a separate exercise rather than a setting on the other one.
- */
+/*
+  Functional ear training: a key is established, then one note sounds, and
+  the answer is its scale degree. A different skill from naming intervals.
+*/
 
 /** The modes this exercise can serve, for its field and its coercion alike. */
 const DEGREE_MODES = ['listen', 'read'] as const;
@@ -64,15 +53,7 @@ export interface DegreeExercise extends ExerciseBase {
   readonly degree: number;
   readonly pitch: Pitch;
   readonly clef: Clef;
-  /**
-   * The cadence that puts the key in the ear, as chords; empty when it is
-   * not resounded.
-   *
-   * Chords rather than a flat list, because `establishingCadence` already
-   * returns them grouped and the flat form had to be guessed back into
-   * threes by every caller — a guess about what `spellChord` returns, and
-   * wrong the moment any chord in the progression takes a seventh.
-   */
+  /** The establishing cadence, grouped by chord; empty when not resounded. */
   readonly context: readonly (readonly Pitch[])[];
   readonly choices: readonly number[];
 }
@@ -82,17 +63,7 @@ export interface DegreeResponse {
   latencyMs?: number;
 }
 
-/**
- * Where a learner starts: the tonic triad, and the second between its first
- * two notes.
- *
- * A default rather than a preset. There was a `DEGREES_AT` table keyed by a
- * shared 1-to-5 difficulty, and a picker over it beside the degree chips —
- * but the chips are the setting, so the two went out of step the moment one
- * was unticked and the picker kept claiming "the whole scale" over five
- * degrees. The picker went first; the table survived it by a few commits,
- * read by nothing but this line and the loader that filled this line in.
- */
+/** The default degrees: the tonic triad plus the second. */
 const STARTING_DEGREES = [1, 2, 3, 5];
 
 const DEGREE_DEFAULTS: DegreeSettings = {
@@ -109,15 +80,7 @@ export function generateDegree(spec: ExerciseSpec<DegreeSettings>): DegreeExerci
   const rng = makeRng(spec.seed);
   const settings = spec.settings;
   const modes = settings.modes.length ? settings.modes : DEGREE_DEFAULTS.modes;
-  /*
-    The wish. An item here is a degree and a mode, both of which are
-    inputs, so this is exact — another correction to the prediction in
-    `docs/IN-FLIGHT.md`, which called it lossy because the exercise also
-    reports the key and no setting names one. It does not report the key:
-    `degreeItems` lists `degree:<n>:<mode>` and nothing else, so the key is
-    not in the schedule's denominator and there is nothing lossy about
-    aiming at what is.
-  */
+  // An item is a degree in a mode, both inputs, so the wish is aimed exactly.
   const wishedPair = modes.flatMap(
     (m) => (settings.degrees.length ? settings.degrees : DEGREE_DEFAULTS.degrees)
       .map((d) => ({ m, d })),
@@ -125,9 +88,7 @@ export function generateDegree(spec: ExerciseSpec<DegreeSettings>): DegreeExerci
 
   const mode = wishedPair?.m ?? pick(rng, modes);
 
-  // Any key, so the exercise trains the function rather than the pitch. A
-  // learner who only ever hears C major learns "that was E", which is the
-  // thing this exercise exists not to teach.
+  // Any key, so the exercise trains the function rather than the pitch.
   const keys = keysIn(
     ALL_KEYS.filter((k) => Math.abs(k.accidentals) <= 4),
     settings.keys,
@@ -159,13 +120,8 @@ export function generateDegree(spec: ExerciseSpec<DegreeSettings>): DegreeExerci
 }
 
 /**
- * Every degree-in-a-mode these settings can ask about.
- *
- * Only the `degree:` items. `generate` also attaches a `key:` item for the
- * key it happened to pick, but that is context the question contains and
- * not what it tests — the grader credits the degree alone. Counting the
- * keys here would put thirty rows of work in front of a user practising
- * seven degrees, and none of them would ever come due by being answered.
+ * Every degree-in-a-mode these settings can ask about. Excludes the `key:`
+ * item `generate` attaches, which is context and never graded.
  */
 export function degreeItems(settings: DegreeSettings): readonly ItemId[] {
   const degrees = settings.degrees.length ? settings.degrees : DEGREE_DEFAULTS.degrees;
@@ -195,12 +151,7 @@ export function gradeDegree(
   };
 }
 
-/**
- * The cadence, then the note.
- *
- * A gap after the context, so the question is heard as a question rather
- * than as a fifth chord.
- */
+/** The cadence, then a gap so the note is not heard as another chord, then the note. */
 export function degreeVoices(exercise: DegreeExercise): Voice[] {
   const voices = chordVoices(exercise.context, ESTABLISHING);
   const after = exercise.context.length === 0
@@ -218,8 +169,6 @@ export function degreeScoreSpec(exercise: DegreeExercise): ScoreSpec {
 }
 
 export function degreeQuestionSpec(exercise: DegreeExercise): ScoreSpec | null {
-  // Reading it means seeing the note against the key signature and working
-  // out its degree — the same skill through the eye.
   return exercise.presentation === 'read' ? degreeScoreSpec(exercise) : null;
 }
 
@@ -253,12 +202,7 @@ export const degreeSettingsSchema: SettingsSchema<DegreeSettings> = {
     presentationField(DEGREE_MODES),
     keysField(ALL_KEYS.filter((k) => Math.abs(k.accidentals) <= 4)),
     {
-      // The only control over which degrees are asked. There was a preset
-      // picker beside it and the two went out of step the moment a chip was
-      // unticked — the picker kept saying "the whole scale" over five
-      // degrees. A preset that cannot be read back is also a control the
-      // contract test rightly refuses, since selecting it changes nothing.
-      // The presets survive as the default rather than as a second control.
+      // The only control over degrees; a preset picker beside it would drift (ADR 0027).
       kind: 'multi', id: 'degrees', label: 'Degrees',
       options: [1, 2, 3, 4, 5, 6, 7].map((d) => ({ id: String(d), label: String(d) })),
       selected: (s) => s.degrees.map(String),

@@ -7,17 +7,9 @@ import {
 /**
  * The progression corpus.
  *
- * Real harmony is not a Markov chain over chords. A chain produces joins that
- * are locally plausible and a whole that means nothing, because the things
- * that make a progression recognisable — the axis loop, the twelve-bar form,
- * the bridge of rhythm changes — are patterns of a whole phrase and cannot be
- * recovered from any chord-to-chord process. So they are written down.
- *
- * This catalogue is the project's real musical asset: twenty correct templates
- * are worth more than any cleverness in the generator that reads them. It is
- * key-independent by construction — a template is a sequence of numerals, and
- * every one of them is realised through `realizeNumeral`, so the same entry is
- * correct in all fifteen keys (ADR 0004).
+ * Whole-phrase patterns (the axis loop, the twelve-bar form) cannot come from
+ * a chord-to-chord process, so they are written down. Templates are numerals,
+ * realised through `realizeNumeral`, so each is correct in every key (ADR 0004).
  */
 
 export type StyleTag =
@@ -26,9 +18,7 @@ export type StyleTag =
 export interface TemplateStep {
   degree: Degree;
   /**
-   * Omitted takes the diatonic quality of the mode, with the minor dominant
-   * raised. Written out where the chord is chromatic or where the template
-   * means a quality the mode would not give it.
+   * Omitted takes the mode's diatonic quality, with the minor dominant raised.
    */
   typeId?: string;
   /** Ask the diatonic table for the seventh rather than the triad. */
@@ -37,10 +27,8 @@ export interface TemplateStep {
   inversion?: number;
   appliedTo?: Degree;
   /**
-   * Overrides the default function, which is read from the degree alone and is
-   * wrong wherever a degree is doing something other than its textbook job —
-   * the subtonic of an Andalusian cadence is not a dominant. ADR 0004 names
-   * this as the field most likely to encode a wrong opinion invisibly.
+   * Overrides the default function read from the degree, e.g. the subtonic of
+   * an Andalusian cadence is not a dominant (ADR 0004).
    */
   fn?: HarmonicFunction;
   /** How much of the phrase this chord occupies. Halves are allowed. */
@@ -54,10 +42,8 @@ export interface Template {
   bars: number;
   steps: readonly TemplateStep[];
   /**
-   * The cadence the template arrives at under its own steam, or null when it
-   * is a loop that never closes. A template is only offered to a phrase whose
-   * plan asks for the same cadence, or to one asking for a cadence it does not
-   * claim — in which case enforcement rewrites the tail.
+   * The cadence the template reaches on its own, or null for a loop. Offered
+   * only to a phrase planned for that cadence, unless it claims none.
    */
   endsWith: CadenceType | null;
   tags: readonly StyleTag[];
@@ -87,16 +73,9 @@ const MINOR: readonly Mode[] = ['minor'];
 /**
  * The quality a degree takes when the template does not say.
  *
- * Paired with {@link isBorrowedIn}, which encodes the same fact about the
- * minor dominant for a different question — this says what you get when
- * nobody specifies, that says whether a specified quality is a loan. They
- * cannot be merged and they can drift: a change to the departure below
- * needs the same change there.
- *
- * The one departure from the diatonic table is the minor dominant. A minor v
- * has no leading tone and therefore does not cadence; raising it is what makes
- * the chord a dominant at all, so it is the default and the modal v is a style
- * flag a template has to ask for by name.
+ * The minor dominant is raised by default, since a minor v has no leading tone
+ * and does not cadence. {@link isBorrowedIn} encodes the same fact, so a change
+ * here needs the same change there.
  */
 export function defaultTypeId(mode: Mode, degree: Degree, seventh = false): string {
   if (mode === 'minor' && degree === 5) return seventh ? 'dom7' : 'maj';
@@ -105,9 +84,7 @@ export function defaultTypeId(mode: Mode, degree: Degree, seventh = false): stri
 
 export const TEMPLATES: readonly Template[] = [
   // --- the axis and its rotations ----------------------------------------
-  // Four chords that between them carry most of the last seventy years of
-  // popular music. The rotations are different progressions, not the same one
-  // started elsewhere: where the loop begins decides what it sounds like.
+  // The rotations are different progressions: where the loop starts decides its sound.
   template('axis', 'I–V–vi–IV', MAJOR, 4,
     [s(1, 1), s(1, 5), s(1, 6), s(1, 4)], null, ['pop', 'rock']),
   template('axis-vi', 'vi–IV–I–V', MAJOR, 4,
@@ -128,8 +105,7 @@ export const TEMPLATES: readonly Template[] = [
   // --- two-fives ----------------------------------------------------------
   template('ii-V-I', 'ii–V–I', MAJOR, 4,
     [s(1, 2), s(1, 5), s(2, 1)], 'PAC', ['jazz', 'classical']),
-  // Named for the chords it contains: the tonic here is the plain triad the
-  // steps ask for, and a cadence's tonic is rewritten to one in any case.
+  // The tonic is the plain triad; a cadence rewrites it anyway.
   template('ii7-V7-I', 'ii7–V7–I', MAJOR, 4,
     [s(1, 2, { typeId: 'min7' }), s(1, 5, { typeId: 'dom7' }), s(2, 1)],
     'PAC', ['jazz']),
@@ -140,8 +116,7 @@ export const TEMPLATES: readonly Template[] = [
     'PAC', ['jazz']),
 
   // --- cadential two-bar units -------------------------------------------
-  // The shortest thing that is still a progression, and what a four-bar period
-  // is built from.
+  // The shortest progressions, and what a four-bar period is built from.
   template('V-I', 'V–I', BOTH, 2, [s(1, 5), s(1, 1)], 'PAC', ['classical', 'folk']),
   template('I-V', 'I–V', BOTH, 2, [s(1, 1), s(1, 5)], 'HC', ['classical', 'folk']),
   template('I-IV', 'I–IV', BOTH, 2, [s(1, 1), s(1, 4)], null, ['folk', 'pop']),
@@ -163,17 +138,13 @@ export const TEMPLATES: readonly Template[] = [
     [s(1, 1), s(1, 4), s(1, 5), s(1, 1)], 'PAC', ['folk', 'classical']),
   template('cadential-four', 'I–vi–ii–V–I', MAJOR, 4,
     [s(1, 1), s(1, 6), s(0.5, 2), s(0.5, 5), s(1, 1)], 'PAC', ['classical', 'jazz']),
-  // A vii°6 standing in for the dominant closes an imperfect authentic
-  // cadence, not a perfect one: the figure is the point and a PAC needs V in
-  // root position.
+  // vii°6 for the dominant makes an IAC, not a PAC (which needs root-position V).
   template('leading-tone-close', 'I–IV–viio6–I', MAJOR, 4,
     [s(1, 1), s(1, 4), s(1, 7, { typeId: 'dim', inversion: 1, fn: 'dominant' }), s(1, 1)],
     'IAC', ['classical', 'baroque']),
 
   // --- modal loops --------------------------------------------------------
-  // Numerals in a minor key are read against the natural minor here, which is
-  // the convention `DIATONIC_TRIADS.minor` and `numeralText` already commit to:
-  // the subtonic prints VII, not bVII, and carries no alteration.
+  // Minor numerals read against the natural minor: the subtonic is VII, not bVII.
   template('andalusian', 'i–VII–VI–V', MINOR, 4,
     [s(1, 1), s(1, 7, { fn: 'other' }), s(1, 6, { fn: 'predominant' }), s(1, 5)],
     'HC', ['flamenco', 'rock', 'classical']),
@@ -189,9 +160,7 @@ export const TEMPLATES: readonly Template[] = [
     'HC', ['baroque', 'classical', 'pop']),
   template('pachelbel-head', 'I–V–vi–iii', MAJOR, 4,
     [s(1, 1), s(1, 5), s(1, 6), s(1, 3)], null, ['baroque', 'pop']),
-  // Rhythm changes, the A section. The bar-six iv is the borrowed chord the
-  // tune is known for, and the bar-five I7 is a dominant of IV however it is
-  // spelled, so it is written as one.
+  // Rhythm changes A: bar six's iv is borrowed; bar five's I7 is V7/IV.
   template('rhythm-a', 'Rhythm changes A', MAJOR, 8, [
     s(0.5, 1), s(0.5, 6), s(0.5, 2), s(0.5, 5),
     s(0.5, 1), s(0.5, 6), s(0.5, 2), s(0.5, 5),
@@ -199,9 +168,8 @@ export const TEMPLATES: readonly Template[] = [
     s(0.5, 4), s(0.5, 4, { typeId: 'min' }),
     s(0.5, 1), s(0.5, 5), s(1, 1),
   ], 'PAC', ['jazz']),
-  // The bridge: four applied dominants round the circle, each resolving to the
-  // next rather than to its own target. That chain is why the resolution test
-  // asks for a chord *rooted on* the target rather than for the target itself.
+  // The bridge: applied dominants each resolving to the next, which is why the
+  // resolution test asks for a chord rooted on the target.
   template('rhythm-b', 'Rhythm changes B', MAJOR, 8, [
     s(2, 5, { typeId: 'dom7', appliedTo: 6 }),
     s(2, 5, { typeId: 'dom7', appliedTo: 2 }),
@@ -209,9 +177,7 @@ export const TEMPLATES: readonly Template[] = [
     s(2, 5, { typeId: 'dom7' }),
   ], 'HC', ['jazz']),
 
-  // La Folía, and the eight-bar descent that answers it. Both exist so a
-  // minor key has eight-bar phrases of its own rather than falling back to the
-  // machine every time the plan asks for one.
+  // So a minor key has eight-bar phrases of its own.
   template('folia', 'La Folía', MINOR, 8, [
     s(1, 1), s(1, 5), s(1, 1), s(1, 7, { fn: 'other' }),
     s(1, 3), s(1, 7, { fn: 'other' }), s(1, 1), s(1, 5),
@@ -222,10 +188,8 @@ export const TEMPLATES: readonly Template[] = [
   ], 'PAC', ['classical', 'baroque']),
 
   // --- twelve-bar blues ---------------------------------------------------
-  // All three end on the turnaround dominant, because within one chorus the
-  // harmonic arrival is bar eleven and bar twelve exists to lead back. That is
-  // a half cadence, and saying so is what keeps enforcement from rewriting the
-  // form's last two bars into something no blues player has ever played.
+  // All end on the turnaround dominant (a half cadence), so enforcement does
+  // not rewrite the form's last two bars.
   template('blues-12', 'Twelve-bar blues', BOTH, 12, [
     s(1, 1), s(1, 1), s(1, 1), s(1, 1),
     s(1, 4), s(1, 4), s(1, 1), s(1, 1),
@@ -241,7 +205,7 @@ export const TEMPLATES: readonly Template[] = [
   ], 'HC', ['blues', 'rock']),
   template('blues-jazz', 'Jazz blues', MAJOR, 12, [
     s(1, 1, { typeId: 'dom7' }), s(1, 4, { typeId: 'dom7' }), s(1, 1, { typeId: 'dom7' }),
-    // ii7–V7 of IV, which is how the fourth bar leads into the subdominant.
+    // ii7–V7 of IV, leading into the subdominant.
     s(0.5, 2, { typeId: 'min7', appliedTo: 4 }), s(0.5, 5, { typeId: 'dom7', appliedTo: 4 }),
     s(1, 4, { typeId: 'dom7' }),
     s(1, 4, { typeId: 'dim7', chromaticAlter: 1, fn: 'dominant' }),
@@ -281,9 +245,8 @@ export function templateNumerals(t: Template, mode: Mode): TemplateChord[] {
 }
 
 /**
- * What the template opens on, which decides whether it may follow a phrase
- * that ended on a dominant. A consequent beginning on ii after a half cadence
- * is the V–IV retrogression wearing a phrase boundary as a disguise.
+ * The function the template opens on: a phrase starting on ii after a half
+ * cadence is a V–IV retrogression.
  */
 export function startsOn(t: Template, mode: Mode): HarmonicFunction {
   return templateNumerals(t, mode)[0].numeral.fn;
@@ -299,29 +262,13 @@ export interface TemplateQuery {
   mode: Mode;
   /** The cadence the phrase has been planned to take, or null for none. */
   cadence: CadenceType | null;
-  /**
-   * Which traditions to quote from. Empty or absent means all of them.
-   *
-   * This and `minGrade` on the entries were doing overlapping work, and
-   * only one of them was saying anything a user could act on. A grade
-   * ordered the corpus by how advanced somebody judged each entry to be
-   * and then made that order the only way in, so the twelve-bar blues
-   * arrived at the same moment as the half-diminished ii — which is not
-   * a relationship anybody claimed, it is what you get when one number
-   * is the only query.
-   */
+  /** Which traditions to quote from. Empty or absent means all of them. */
   styles?: readonly StyleTag[];
   /** Set when the previous phrase ended on a dominant. */
   afterDominant?: boolean;
   /**
-   * Exclude templates that *contain* an applied or borrowed chord, as
-   * distinct from declining to add one (ADR 0017).
-   *
-   * Both default to permitting, so a caller that does not care is
-   * unaffected. A caller that turns one off was previously told only that
-   * no more would be added, and still got the ones the corpus quotes —
-   * which made a settings toggle built on it honest at the grades where no
-   * such template exists and dishonest at the grades where they do.
+   * Exclude templates that contain an applied or borrowed chord, not just
+   * decline to add one (ADR 0017). Both default to permitting.
    */
   allowApplied?: boolean;
   allowBorrowed?: boolean;
@@ -338,90 +285,30 @@ const TRIAD_OF: Record<string, string> = {
 /**
  * Whether a step borrows from outside the mode.
  *
- * **Borrowing in a minor key means taking from the parallel major** — a
- * Picardy third, a major IV. A raised 5 or 7 is not that: it is harmonic
- * minor, which is a *form of the key* rather than a loan into it, and the
- * raised seventh exists precisely to supply a leading tone and a major
- * dominant. So the minor dominant and leading tone are not borrowing, and
- * would not be even if the corpus were enormous.
- *
- * That is the reason. The consequence — that counting them as borrowing
- * would exclude nearly every minor template whenever the flag was off —
- * is a symptom of the wrong definition and not an argument for the right
- * one. Stated this way round because a carve-out justified by its
- * consequences is the one the next reader re-litigates.
- *
- * The project already committed to this twice, before the question came
- * up: `keyPitches` returns the natural minor because the raised leading
- * tone "is a choice and not a property of the key", and
- * {@link defaultTypeId} makes the minor dominant major by default because
- * "a minor v has no leading tone and therefore does not cadence". **If
- * that departure ever changes, this function will not know** — the two
- * encode the same fact and answer different questions, so they cannot be
- * merged, and degree 7 genuinely differs between them.
- *
- * Mode-dependent, and it has to be. The first version read only
- * `chromaticAlter`, which catches `#ivo7` in the jazz blues and misses the
- * `IV–iv` in rhythm changes entirely — that one is written
- * `{ degree: 4, typeId: 'min' }`, borrowed by *quality* with the degree
- * unaltered. A filter that believed the first version let a borrowed chord
- * through whenever the template spelled it the other way.
- *
- * Reduced to the triad before comparing, so a `dom7` on V is a seventh and
- * not a loan. Applied chords are excluded because they are the other
- * flag's business.
- *
- * Exported for its own tests. No template currently writes a minor 5 or 7
- * in a way that reaches the exception — every degree-7 step in the corpus
- * leaves the quality unspecified — so routed through `candidateTemplates`
- * the degree-7 branch is unreachable and would be a claim nothing checks.
+ * In minor, borrowing means from the parallel major; a raised 5 or 7 is
+ * harmonic minor, a form of the key, not a loan. Checks quality as well as
+ * alteration (rhythm changes' `IV–iv` is borrowed by quality). Sevenths are
+ * reduced to triads; applied chords are the other flag's business.
+ * Must stay in step with {@link defaultTypeId}. Exported for its own tests.
  */
 export function isBorrowedIn(step: TemplateStep, mode: Mode): boolean {
   if (step.appliedTo !== undefined) return false;
-  // Before the alteration check, not after: `#viio` in minor is spelled
-  // with an alteration and is still harmonic minor rather than a loan.
-  // Ordered the other way round — as it first was — the exception was
-  // dead for degree 7 and the raised leading tone counted as borrowing.
+  // Before the alteration check: `#viio` in minor is altered but not a loan.
   if (mode === 'minor' && (step.degree === 5 || step.degree === 7)) return false;
   if ((step.chromaticAlter ?? 0) !== 0) return true;
   if (step.typeId === undefined) return false;
   return (TRIAD_OF[step.typeId] ?? step.typeId) !== DIATONIC_TRIADS[mode][step.degree - 1];
 }
 
-/**
- * Which templates carry these chords in their own data.
- *
- * Computed once here rather than per query. If a third such property
- * appears it should be declared on the entry instead, where `template()`
- * can check it at construction like everything else the corpus asserts
- * about itself.
- */
+// Computed once rather than per query.
 const CARRIES_APPLIED = new Set(
   TEMPLATES.filter((t) => t.steps.some((s) => s.appliedTo !== undefined)).map((t) => t.id),
 );
-/**
- * Templates that quote a diminished chord of their own.
- *
- * The same shape as the two beside it, and for the reason ADR 0017
- * records: a flag that only declines to *add* a chord is not a flag that
- * turns it off, because the corpus quotes chords the transformation
- * passes never touch. Turning diminished triads off and still hearing
- * ii° out of `iiø-V-i` is that bug again, and the sweep over the real
- * product of the settings is what caught it — the second defect that
- * sweep has found since it was widened.
- *
- * Sevenths are reduced to triads before the user is asked, so a m7b5
- * counts here: what reaches the page is a ii°.
- */
+// See ADR 0017: the corpus quotes chords the transformation passes never add,
+// so the flag has to exclude them too. Sevenths count by their triad.
 const DIMINISHED_TYPES = new Set(['dim', 'dim7', 'm7b5']);
-/**
- * Keyed by mode, like the borrowed set, because a step that names no
- * quality takes the mode's: a bare second degree is a minor triad in
- * major and a diminished one in minor. Reading `step.typeId` alone
- * missed every template that simply writes `ii` and let a ii° through
- * with the switch off — caught by the sweep rather than by inspection,
- * which is the second time that has happened here.
- */
+// Keyed by mode: a step with no quality takes the mode's, so a bare ii is
+// diminished in minor.
 const CARRIES_DIMINISHED = new Set(
   TEMPLATES.flatMap((t) => t.modes
     .filter((mode) => templateNumerals(t, mode)
@@ -437,13 +324,8 @@ const CARRIES_BORROWED = new Set(
 );
 
 /**
- * The templates that could fill a phrase.
- *
- * A template claiming a cadence the phrase does not want is excluded rather
- * than overwritten: rewriting the end of a progression that already closes
- * somewhere else produces the worst of both, and the corpus has enough entries
- * to say no. A template claiming none is fair game, and enforcement gives it
- * the ending the plan asked for.
+ * The templates that could fill a phrase. One claiming a different cadence is
+ * excluded rather than rewritten; one claiming none gets the planned ending.
  */
 export function candidateTemplates(query: TemplateQuery): Template[] {
   return TEMPLATES.filter((t) => {

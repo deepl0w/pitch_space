@@ -23,8 +23,7 @@ export function ChordPrompt({
   const reading = exercise.presentation === 'read';
   const asking = exercise.inversionChoices.length > 0;
 
-  // Moved on every play, so the box's wave follows the sound rather than
-  // only its own button — a question sounds itself on Start.
+  // Bumped on every play so the box's wave follows the sound.
   const [playedAt, setPlayedAt] = useState(0);
 
   function play() {
@@ -42,12 +41,7 @@ export function ChordPrompt({
     // oxlint-disable-next-line exhaustive-deps
   }, []);
 
-  /*
-    Two answers go in as one response, so the quality click does not submit
-    while the bass is still unchosen. Grading is a pure function of
-    `(exercise, response)` and there is no half-response in that contract —
-    which is the right contract, and the reason the waiting happens here.
-  */
+  // Both answers go in as one response; grading has no half-response.
   function send(typeId: string, inversion: number | null) {
     if (result) return;
     onRespond({
@@ -80,14 +74,7 @@ export function ChordPrompt({
           : <>A chord. Which one?</>}
       </p>
 
-      {/*
-        A reading question has no sound box, and its stave still has to land.
-
-        The question's own stave goes null the moment it is answered and
-        `answerScore` takes over — so diverting that to the sound box took
-        the stave off a reading question altogether, which is what this
-        line is here to stop happening again.
-      */}
+      {/* A reading question has no sound box, but its stave must still show. */}
       {reading && answerStaff}
       {!reading && (
         <SoundBox
@@ -104,13 +91,8 @@ export function ChordPrompt({
 
       <div className="actions">{moveOn}</div>
 
-      {/*
-        Afterwards the marked chips play, as the interval exercise's do: the
-        answer and the one chosen, on the same root and voiced the same way,
-        so the learner hears the difference they missed. Only those two —
-        every chip playable is a keyboard for working it out after the fact.
-        A reading question was never about a sound and stays silent.
-      */}
+      {/* Afterwards only the right and chosen chips play, so the learner hears
+          the difference. Reading questions stay silent. */}
       <div className="choices" role="group" aria-label="Which chord was that?">
         {exercise.choices.map((id) => {
           const right = answered && id === exercise.typeId;

@@ -1,18 +1,9 @@
-/**
- * The sampled instrument pack: what one contains, and how to read it.
- *
- * `docs/instrument-pack-format.md` is the specification and this is its
- * implementation; where the two disagree the document is right. Everything
- * here is pure — no `AudioContext`, no `fetch` — because the arithmetic that
- * decides which recording to play and how fast is the part worth testing off
- * a browser, and the part a mistake is invisible in.
- *
- * [ADR 0046](../../../docs/adr/0046-a-sampled-pack-is-fetched-on-use-not-precached.md)
- * settles why a pack is fetched on use rather than precached: synthesis is in
- * the bundle already and guarantees that an instrument always sounds, so a
- * pack is an improvement to something that already works rather than
- * something the app cannot start without.
- */
+/*
+  The sampled instrument pack: its contents and how to read it. Implements
+  `docs/instrument-pack-format.md`, which wins where they disagree. Pure, so
+  the sample-selection arithmetic is testable off a browser. Packs are fetched
+  on use, not precached (ADR 0046).
+*/
 
 /** One recorded semitone, as a slice of the pack's audio section. */
 export interface PackNote {
@@ -24,13 +15,8 @@ export interface PackNote {
 }
 
 /**
- * What the bundled index carries for each pack, and what each pack repeats
- * about itself.
- *
- * The duplication is deliberate and the format document gives the reason: the
- * index is read before anything is downloaded and while offline, and the
- * in-pack copy is what makes a downloaded pack self-describing when the index
- * has moved on.
+ * Pack metadata, carried both in the bundled index (readable offline, before
+ * download) and inside each pack (so it stays self-describing).
  */
 export interface PackHeader {
   id: string;
@@ -48,30 +34,15 @@ export interface PackHeader {
 export interface PackManifest extends PackHeader {
   notes: readonly PackNote[];
   /**
-   * The level this pack sits at, measured from its own recordings.
-   *
-   * Never inherited from the synthesised voice of the same name. Those
-   * figures are measurements of that synthesis and say so; a sampled voice's
-   * level comes from whoever made the recording and has no relation to one
-   * tuned for an oscillator stack. Copying it across would reintroduce the
-   * defect they were taken to remove, and do it between the two halves of a
-   * single instrument — so a pack arriving mid-exercise would change the
-   * volume as it swapped in.
+   * The level this pack sits at, measured from its own recordings. Never copied
+   * from the synthesised voice, or the volume would jump when the pack swaps in.
    */
   trim: number;
 }
 
 /**
- * The licences a pack may carry.
- *
- * The user's constraint, and it decides the source before any judgement about
- * how an instrument sounds: attribution and carrying a licence file are fine,
- * anything with a non-commercial or share-alike term is not, and the
- * application around the audio stays MIT. The test is whether a licence
- * reaches past the audio file and makes a claim on the app.
- *
- * SPDX identifiers rather than prose so this is a comparison rather than a
- * person reading a page and forming a view.
+ * The licences a pack may carry, as SPDX ids: nothing non-commercial or
+ * share-alike, so no licence reaches past the audio to the MIT app.
  */
 export const LICENCES: readonly string[] = [
   'CC0-1.0',
@@ -87,40 +58,16 @@ export function licenceAllowed(spdx: string): boolean {
   return LICENCES.includes(spdx);
 }
 
-/**
- * The compass a sampled instrument can be recorded over: A0 to C8, the 88
- * keys of a piano.
- *
- * Here rather than in each caller because two test files had already written
- * it out separately, which is the drift this project names as a convention.
- */
+/** The compass a sampled instrument can be recorded over: A0 to C8. */
 export const COMPASS = { lowest: 21, highest: 108 } as const;
 
 /** `PSPACK` then a format version, so a later shape is a different file. */
 export const PACK_MAGIC = 'PSPACK\u0000\u0001';
 
 /**
- * Read a pack: its manifest, and the audio the note table indexes into.
- *
- * The container is the magic, a big-endian `uint32` manifest length, the
- * manifest as UTF-8 JSON, and then the audio, with `offset` relative to the
- * audio section. `docs/instrument-pack-format.md` carries the layout, because
- * a file format outlives the code that first read it.
- *
- * **The reason is not that one file is inseparable.** That was the first
- * argument for this shape and it does not decide anything: the obvious
- * alternative — a JSON manifest with the audio base64 inside it — is equally
- * one file, so inseparability rules out only a JSON beside a blob, which
- * nobody proposed. What decides it is the cost of reading:
- *
- * - `offset` and `bytes` index into *decoded* audio, so a base64 reader has
- *   to decode the entire payload before it can slice the first note. The
- *   `fetch().json()` simplicity it appears to buy never arrives, while this
- *   costs a nine-byte compare and one `getUint32`.
- * - Base64 reaches JavaScript as a UTF-16 string, so a 396 KiB pack is
- *   roughly a megabyte of string before a byte is decoded — on a phone.
- *   Here the bytes are handed to `decodeAudioData` as a slice and never
- *   exist twice.
+ * Read a pack: magic, big-endian `uint32` manifest length, UTF-8 JSON manifest,
+ * then raw audio with `offset` relative to it. Binary rather than base64 so
+ * notes can be sliced without decoding or duplicating the whole payload.
  */
 export function parsePack(bytes: Uint8Array): { manifest: PackManifest; audio: Uint8Array } {
   const magic = new TextDecoder().decode(bytes.subarray(0, PACK_MAGIC.length));
@@ -137,13 +84,8 @@ export function parsePack(bytes: Uint8Array): { manifest: PackManifest; audio: U
 }
 
 /**
- * Refuse a pack rather than play it wrong.
- *
- * Repair belongs at the boundary, the same place `instrument()` puts it: a
- * caller holding a bad pack has a bug, and a silently half-working instrument
- * hides it. The three refusals are the format document's, and the third is
- * the one worth stating — a pack whose trim was never measured does not get
- * defaulted to 1, because 1 looks like a value and is the absence of one.
+ * Refuse a pack rather than play it wrong. An unmeasured trim is not defaulted
+ * to 1, because 1 looks like a value and is the absence of one.
  */
 export function checkManifest(manifest: PackManifest): void {
   if (!manifest.source) throw new Error(`pack ${manifest.id} names no source`);
@@ -157,12 +99,8 @@ export function checkManifest(manifest: PackManifest): void {
 }
 
 /**
- * The recorded note to play for a wanted one: the nearest by semitone.
- *
- * Ties go to the lower recording, which is a real choice rather than a
- * tidiness: shifting a sample up shortens it and thins the body, shifting it
- * down lengthens it, and a note that is slightly too dark is less noticeable
- * than one that is slightly too thin.
+ * The nearest recorded note by semitone. Ties go to the lower recording: a
+ * slightly dark shifted note is less noticeable than a slightly thin one.
  */
 export function nearestRecorded(
   notes: readonly PackNote[], midi: number,
@@ -174,20 +112,8 @@ export function nearestRecorded(
 }
 
 /**
- * How far a recording may be resampled and still sound like the instrument
- * it came from: one octave.
- *
- * A limit on shifting, not on the pack. Every sampled instrument has notes it
- * cannot play — a concert flute stops at middle C and a violin at the G below
- * it — and a pack that stops where the instrument does is correct rather than
- * short. What is wrong is answering a bass note with a flute recording
- * dropped twenty semitones: the formants move with the pitch, so it is no
- * longer a flute, and resampling that far turns a half-second sample into a
- * slow dark growl the learner is then asked to identify.
- *
- * An octave because that is roughly where a shifted sample stops passing. The
- * two semitones the note tables are spaced at are inaudible; a fifth is
- * noticeable and still the instrument; beyond an octave it is not.
+ * How far a recording may be resampled and still sound like its instrument:
+ * one octave. Beyond that the formants move too far to pass.
  */
 export const FURTHEST_SHIFT = 12;
 
@@ -196,24 +122,12 @@ export function withinReach(notes: readonly PackNote[], midi: number): boolean {
   return Math.abs(nearestRecorded(notes, midi).midi - midi) <= FURTHEST_SHIFT;
 }
 
-/**
- * How fast to play a recording to sound a different semitone.
- *
- * Computed rather than stored. Keeping it in the note table would be a
- * derived number with its own opportunity to drift from the `midi` beside it,
- * and this is one line of arithmetic.
- */
+/** How fast to play a recording to sound a different semitone. */
 export function playbackRate(wanted: number, nearest: number): number {
   return 2 ** ((wanted - nearest) / 12);
 }
 
-/**
- * What a pack's note table fails to reach.
- *
- * Returns the two ends separately rather than a boolean, because "the pack
- * does not cover this" is not a useful failure message and because a pack can
- * be short at the bottom and fine at the top.
- */
+/** The asked notes below and above a pack's recorded range, reported separately. */
 export function uncovered(
   notes: readonly { midi: number }[],
   asked: readonly number[],

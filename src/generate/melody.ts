@@ -7,35 +7,16 @@ import { weightedPick, type Rng } from '../theory/rng';
 import type { Harmony, HarmonyEvent } from './harmony';
 
 /**
- * A line over a given harmony and rhythm.
+ * A line over a given harmony and rhythm, with every note carrying the role
+ * that justifies it, so tests can assert the analysis is true of the notes.
  *
- * The brief's requirement is that exercises "follow real patterns that
- * exist, not random", and this is the file that claim rests on. A walk
- * over a scale produces something legal and characterless; what makes a
- * melody is that every note can be accounted for.
- *
- * **So every note carries its own justification, and that is the
- * decision the rest of the design follows from.** The search has to
- * compute a note's role to enforce the constraint anyway — is this a
- * passing note, a suspension, a chord tone — so emitting it is free,
- * and it buys three things. A test can assert the analysis is true of
- * the notes rather than re-deriving it. The app can tell a learner why
- * a B♮ worked. And a bug surfaces as a mislabelled role rather than as
- * "it sounds off", which is not a thing a test can see.
- *
- * Beam search rather than a constrained random walk, because the
- * binding constraints are global: a single clear high point, and a line
- * that arrives where the cadence needs it. A walk cannot see far enough
- * to honour either, and rejection-sampling whole phrases degrades badly
- * as constraints stack.
+ * Beam search rather than a random walk, because the binding constraints
+ * (one clear high point, arriving where the cadence needs it) are global.
  */
 
 /**
- * What a note is doing against the chord under it.
- *
- * Every non-chord tone has to be one of these. A candidate that cannot
- * be classified is pruned rather than scored down — an unaccountable
- * note is the thing this exercise exists not to produce.
+ * What a note is doing against the chord under it. A candidate that fits
+ * none of these is pruned, not scored down.
  */
 export type NoteRole =
   | 'chord-tone'
@@ -69,25 +50,9 @@ export interface MelodyOptions {
   range: readonly [number, number];
   /** Survivors kept at each step. */
   beam?: number;
-  /**
-   * How much the search is allowed to prefer a worse line.
-   *
-   * A pure argmin beam search is deterministic and boring: every seed
-   * in C major yields the same melody, because nothing about the score
-   * depends on the seed. Sampling survivors on `exp(-score / T)` keeps
-   * it fully reproducible from the seed while letting the second-best
-   * line win sometimes, which is the difference between a generator and
-   * a lookup table.
-   */
+  /** How much the search may prefer a worse line; sampling keeps it seeded but varied. */
   temperature?: number;
-  /**
-   * The interval the motif would like at each slot, in semitones.
-   *
-   * One entry per slot, null where the motif has nothing to say — the
-   * first note of an idea, whose pitch is the harmony's business. Absent
-   * entirely when there is no motif plan, which is every caller that
-   * existed before `motif.ts`.
-   */
+  /** The interval the motif would like at each slot, in semitones; null for no opinion. */
   shape?: readonly (number | null)[];
 }
 
@@ -101,11 +66,7 @@ const DEFAULT_BEAM = 24;
 const DEFAULT_TEMPERATURE = 0.6;
 
 /**
- * Soft weights, in one table because they are a tuning problem.
- *
- * None of these is a fact about music and a test that pinned them would
- * make tuning impossible — the project says so about the harmony
- * weights and it is no less true here. They are the knobs; the hard
+ * Soft weights: a tuning problem, so tests must not pin them. The hard
  * constraints below are the claims.
  */
 const PENALTY = {
@@ -121,59 +82,17 @@ const PENALTY = {
   drift: 0.05,
   /** A non-chord tone at all, so they are seasoning rather than staple. */
   nonChordTone: 0.3,
-  /**
-   * Coming back to the pitch two notes ago: A–B–A.
-   *
-   * The plan names blandness rather than illegality as this
-   * generator's real failure mode, and oscillation is what blandness
-   * looks like here. Every hard constraint was satisfied by lines
-   * reading `E5 C5 E5 C5 E5 C5 E5` — two chord tones traded back and
-   * forth for a whole phrase, legal and characterless, and `repeat`
-   * did not catch it because no pitch repeats *consecutively*.
-   *
-   * A penalty and not a rule: A–B–A is a neighbour figure and
-   * perfectly good once. What is wrong is a phrase made of them, and
-   * a cost per occurrence is what distinguishes those without
-   * forbidding either.
-   */
+  /** Returning to the pitch two notes ago (A–B–A): fine once, bland as a habit. */
   oscillation: 0.55,
   /**
-   * Per semitone away from the interval the motif asked for.
-   *
-   * A preference and emphatically not a rule. A motif says how an idea
-   * *moves*, and the same movement from a different starting note lands
-   * on a different chord — so a restatement that insisted on its
-   * intervals would break the strong-beat rule the moment it was
-   * transposed, which is how a repetition stops sounding like one and
-   * starts sounding like a mistake.
-   *
-   * Chosen by measuring rather than by taste, since the thing it buys is
-   * measurable: how often two bars that restate the same motif come out
-   * with the same intervals. Over sixty seeds, four bars each —
-   *
-   *     no shape   12%        0.8   46%
-   *     0.18       19%        1.5   51%
-   *     0.4        34%        3.0   53%
-   *
-   * — so it is set at the knee. Past 0.8 it buys a few per cent and pays
-   * for them against harmony and range, which are better reasons to move
-   * than this one.
-   *
-   * The remaining half is not failure. A restatement sits over different
-   * chords, so the interval that was a third the first time has to be a
-   * fourth to stay a chord tone; a shape that always got its way would
-   * break the strong-beat rule on every transposed repeat. Half is what
-   * agreement looks like when harmony is allowed to win.
+   * Per semitone away from the interval the motif asked for. A preference,
+   * not a rule: a transposed restatement must be free to bend to stay on
+   * chord tones. Set at the knee of the measured agreement curve.
    */
   offShape: 0.8,
 } as const;
 
-/**
- * The line, with every note accounted for.
- *
- * Deterministic given `rng`: nothing here reads the clock, and no
- * `Set` or `Map` iteration order decides a musical choice.
- */
+/** The line, with every note accounted for. Deterministic given `rng`. */
 export function generateMelody(rng: Rng, options: MelodyOptions): MelodyNote[] {
   const { harmony, slots, range } = options;
   if (slots.length === 0) return [];
@@ -203,10 +122,7 @@ export function generateMelody(rng: Rng, options: MelodyOptions): MelodyNote[] {
       }
     }
     if (next.length === 0) {
-      // Relaxation, in one documented place and one documented order, so
-      // a seed stays reproducible: drop the strong-beat rule before the
-      // classification rule, because a chord tone missing from a strong
-      // beat is a weaker line and an unaccountable note is a wrong one.
+      // Relax in a fixed order so a seed stays reproducible (see `relax`).
       states = relax(states, i, { harmony, slots, chordAt, tones, ladder, climax, shape: options.shape ?? [] });
       if (states.length === 0) throw new Error(`No line fits slot ${i}`);
       continue;
@@ -226,21 +142,12 @@ interface Climax {
   midi: number;
 }
 
-/**
- * Where the line peaks.
- *
- * Two thirds to three quarters of the way through, which is where a
- * phrase's high point sits in most of the music this app generates
- * from, and never in the first or last bar — a line that peaks on its
- * first note has not gone anywhere and one that peaks on its last has
- * not come back.
- */
+/** Where the line peaks: 60–80% of the way through, never first or last. */
 function plan(slots: readonly MelodySlot[], ladder: readonly Pitch[], rng: Rng): Climax {
   const first = Math.max(1, Math.floor(slots.length * 0.6));
   const last = Math.max(first, Math.floor(slots.length * 0.8));
   const at = first + Math.floor(rng.next() * (last - first + 1));
-  // Near the top of the range but not at it, so the line has somewhere
-  // to be without spending the whole phrase at the ceiling.
+  // Near the top of the range but not at it.
   const index = Math.max(0, Math.min(ladder.length - 1, Math.floor(ladder.length * 0.78)));
   return { at: Math.min(at, slots.length - 1), midi: midiOf(ladder[index]) };
 }
@@ -272,8 +179,7 @@ function startingStates(
   ladder: readonly Pitch[], chordAt: readonly number[],
   tones: ReadonlyArray<ReadonlySet<number>>, climax: Climax, beamWidth: number,
 ): State[] {
-  // The first note is a chord tone, always. A phrase that opens on a
-  // dissonance has nothing to be dissonant against yet.
+  // The first note is always a chord tone.
   const opening = ladder.filter((p) => tones[chordAt[0]].has(pitchClass(p)));
   const from = opening.length > 0 ? opening : ladder;
   return from
@@ -294,14 +200,7 @@ function candidates(ladder: readonly Pitch[], from: Pitch): Pitch[] {
   return ladder.filter((p) => Math.abs(midiOf(p) - here) <= CANDIDATE_SPAN);
 }
 
-/**
- * Add one note, classifying the note *before* it now that its
- * neighbours are known.
- *
- * Returns null when the previous note cannot be accounted for, which is
- * the hard constraint: a non-chord tone has to be a recognised figure,
- * not merely an interval that happened.
- */
+/** Add one note, classifying the one before it; null if that note cannot be accounted for. */
 function extend(
   state: State, pitch: Pitch, index: number, ctx: Context, relaxed = false,
 ): State | null {
@@ -309,17 +208,7 @@ function extend(
   const role = classify(state, pitch, previousIndex, ctx);
   if (role === null) return null;
 
-  /*
-    The last note is a chord tone, always.
-
-    A phrase arrives somewhere, and where it arrives is decided by the
-    cadence rather than by the search. Without this the line could end
-    on a dissonance with nothing after it to resolve into — which
-    `finish` then had to name, and the only honest name for it was
-    "appoggiatura whose resolution never comes". The strong-beat
-    sweep caught that: a final note usually lands on a strong beat,
-    so the fallback label broke the invariant the search is for.
-  */
+  // A phrase must not end on an unresolved dissonance.
   if (!relaxed && index === ctx.slots.length - 1
     && !ctx.tones[ctx.chordAt[index]].has(pitchClass(pitch))) {
     return null;
@@ -327,9 +216,7 @@ function extend(
 
   const strong = isStrong(ctx, previousIndex);
   if (!relaxed && strong && role !== 'chord-tone' && role !== 'suspension') {
-    // On a strong beat the harmony has to be audible. A suspension is
-    // the licensed exception, because it is a dissonance prepared by
-    // the chord before it and resolved by the chord it is over.
+    // A strong beat must sound the harmony; a suspension is the licensed exception.
     return null;
   }
 
@@ -342,9 +229,7 @@ function extend(
   if (step === 0) score += PENALTY.repeat;
   if (role !== 'chord-tone') score += PENALTY.nonChordTone;
 
-  // Gap fill: a leap wants a step back the other way. Checked against
-  // the note before the leap, so it is the leap being answered and not
-  // merely two notes in a row.
+  // Gap fill: a leap wants a step back the other way.
   if (state.pitches.length >= 2) {
     const beforeMidi = midiOf(state.pitches[state.pitches.length - 2]);
     const leap = previousMidi - beforeMidi;
@@ -360,9 +245,8 @@ function extend(
     score += PENALTY.oscillation;
   }
 
-  // What the motif asked for, weighed against everything else rather than
-  // imposed. `wanted` is the interval, not the pitch, so a restatement can
-  // sit anywhere the harmony puts it and still be the same idea.
+  // The motif's wish is an interval, not a pitch, so a restatement can sit
+  // wherever the harmony puts it.
   const wanted = ctx.shape[index];
   if (wanted !== null && wanted !== undefined && state.pitch !== null) {
     score += PENALTY.offShape * Math.abs(step - wanted);
@@ -381,13 +265,7 @@ function extend(
   };
 }
 
-/**
- * What the note at `index` is doing, given what surrounds it.
- *
- * Null means it cannot be accounted for. The order matters only in that
- * a chord tone is checked first; the rest are mutually exclusive by
- * their own shapes.
- */
+/** What the note at `index` is doing, or null if it cannot be accounted for. */
 function classify(state: State, next: Pitch, index: number, ctx: Context): NoteRole | null {
   const pitch = state.pitches[index];
   const chord = ctx.tones[ctx.chordAt[index]];
@@ -433,12 +311,8 @@ function classify(state: State, next: Pitch, index: number, ctx: Context): NoteR
 }
 
 /**
- * When nothing fits, drop one rule and try again.
- *
- * A fixed, documented order, so a seed stays reproducible: the
- * strong-beat rule goes before the classification rule, because a
- * strong beat without a chord tone is a weaker line and an
- * unaccountable note is a wrong one.
+ * When nothing fits, drop one rule and try again: the strong-beat rule goes
+ * before the classification rule, because a weaker line beats a wrong note.
  */
 function relax(states: readonly State[], index: number, ctx: Context): State[] {
   const out: State[] = [];
@@ -451,13 +325,7 @@ function relax(states: readonly State[], index: number, ctx: Context): State[] {
   return out.sort((a, b) => a.score - b.score).slice(0, 8);
 }
 
-/**
- * Keep the best, but not only the best.
- *
- * Sampled without replacement on `exp(-score / T)`, which is
- * reproducible from the seed and lets a slightly worse line survive —
- * the difference between a generator and a lookup table.
- */
+/** Keep the best, but sample without replacement so a slightly worse line can survive. */
 function prune(rng: Rng, states: State[], beamWidth: number, temperature: number): State[] {
   if (states.length <= beamWidth) return states;
   const best = Math.min(...states.map((s) => s.score));
@@ -483,11 +351,7 @@ function finish(
   tones: ReadonlyArray<ReadonlySet<number>>,
 ): MelodyNote[] {
   const lastIndex = state.pitches.length - 1;
-  // Normally a chord tone, because the search requires it of the last
-  // slot. The other branch is reachable only through relaxation, where
-  // every rule is already being bent to find any line at all, and
-  // "appoggiatura" is the nearest true name for a note leaning on the
-  // chord with nothing after it to resolve into.
+  // A chord tone unless relaxation was needed.
   const lastRole: NoteRole = tones[chordAt[lastIndex]].has(pitchClass(state.pitches[lastIndex]))
     ? 'chord-tone'
     : 'appoggiatura';

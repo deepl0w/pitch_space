@@ -3,13 +3,9 @@ import { eventStarts, schedule } from '../audio/output/schedule';
 import { midiOf, type Pitch } from '../theory/pitch';
 
 /**
- * The app's one synth, and so its one AudioContext.
- *
- * Exported rather than kept private because a second instance is not a
- * duplicate, it is a second audio graph that `stopSound` cannot reach: the
- * practice screen built its own and its notes played on over whatever screen
- * came next, which is precisely the defect `stopAll` was added to fix. An
- * import test now refuses `new Synth()` anywhere but here.
+ * The app's one synth, and so its one AudioContext. A second instance would
+ * be an audio graph `stopSound` cannot reach; an import test refuses
+ * `new Synth()` anywhere else.
  */
 export const appSynth = new Synth();
 
@@ -28,15 +24,8 @@ export interface Sounded {
 }
 
 /**
- * Play a sequence of events.
- *
- * Pressing play again cuts what is already sounding rather than layering a
- * second copy over it. An earlier version locked the button for 250 ms
- * instead, which stopped a double-click and did nothing at all about a
- * passage longer than a quarter of a second — the case it was written for.
- *
- * Returns when each event starts, in seconds into the passage, for a score
- * that follows what it plays.
+ * Play a sequence of events, cutting whatever is already sounding. Returns
+ * each event's start in seconds, for a score that follows the sound.
  */
 export function usePlayer() {
   return function play(
@@ -64,8 +53,7 @@ export function usePulsePlayer() {
     const voices = [];
     for (const event of events) {
       for (const pitch of event.pitches) {
-        // Held just short of the next attack, so repeated notes are heard as
-        // separate strikes rather than as one tied sound.
+        // Held short of the next attack, so repeated notes sound separately.
         voices.push({ midi: midiOf(pitch), start: at, duration: Math.max(0.08, event.seconds * 0.9) });
       }
       at += event.seconds;

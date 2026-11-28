@@ -97,10 +97,8 @@ export function spellChord(c: Chord): Pitch[] {
 export function voiceChord(c: Chord, options: { open?: boolean } = {}): Pitch[] {
   const tones = spellChord(c);
   const inv = ((c.inversion % tones.length) + tones.length) % tones.length;
-  // Lift every tone by however many octaves it takes to clear the bass, rather
-  // than by one octave each. An extended chord's ninth already sits above the
-  // octave, so a single blanket shift of the notes below it leaves the root in
-  // the bass and the inversion silently does not happen.
+  // Lift each tone by as many octaves as it takes to clear the bass; a single
+  // octave is not enough once an extension sits above the octave.
   const bassMidi = midiOf(tones[inv]);
   const voiced = tones.map((p) => {
     const octaves = Math.ceil((bassMidi - midiOf(p)) / 12);
@@ -108,8 +106,7 @@ export function voiceChord(c: Chord, options: { open?: boolean } = {}): Pitch[] 
   });
   voiced.sort((a, b) => midiOf(a) - midiOf(b));
   if (options.open && voiced.length >= 3) {
-    // Drop-2: take the second voice from the top down an octave. It is the
-    // voicing a pianist actually plays, and it sounds less like a stack.
+    // Drop-2: the second voice from the top goes down an octave.
     const idx = voiced.length - 2;
     voiced[idx] = { ...voiced[idx], octave: voiced[idx].octave - 1 };
     voiced.sort((a, b) => midiOf(a) - midiOf(b));
@@ -128,9 +125,8 @@ export const INVERSION_LABELS = ['root position', '1st inversion', '2nd inversio
 
 /**
  * Identify a chord from sounding pitches, ignoring octaves and doublings.
- * Returns every reading that fits, best first — a diminished seventh genuinely
- * has four equally good roots, and pretending otherwise would mark a correct
- * answer wrong.
+ * Returns every reading that fits, best first, since some chords (dim7) have
+ * several valid roots.
  */
 export function identifyChord(pitches: readonly Pitch[]): Array<{ rootPc: number; type: ChordType; inversion: number }> {
   const pcs = [...new Set(pitches.map(pitchClass))].sort((a, b) => a - b);
@@ -152,8 +148,7 @@ export function identifyChord(pitches: readonly Pitch[]): Array<{ rootPc: number
       }
     }
   }
-  // Prefer the simpler families, then root position: C/E is more likely to be
-  // "C major, first inversion" than an exotic reading rooted on E.
+  // Prefer simpler families, then root position.
   const rank: Record<ChordFamily, number> = {
     triad: 0, seventh: 1, sixth: 2, sus: 3, extended: 4, altered: 5,
   };

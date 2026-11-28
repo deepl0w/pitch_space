@@ -1,11 +1,6 @@
 /**
  * A ResizeObserver jsdom does not have, and that a test can drive.
- *
- * jsdom implements no layout, so a real ResizeObserver would never fire and
- * nothing that measures itself before drawing would ever draw. Width is also
- * the interesting variable for notation — it is redrawn at the measured width
- * rather than scaled — so the stub lets a test say what width the element got
- * instead of pretending there is a layout to read it from.
+ * jsdom has no layout, so the test says what width an element got.
  */
 interface Observed {
   element: Element;
@@ -16,8 +11,7 @@ interface Observed {
 const watching: Observed[] = [];
 
 export class TestResizeObserver implements ResizeObserver {
-  // A plain field rather than a parameter property: tsconfig sets
-  // erasableSyntaxOnly, so the shorthand will not compile.
+  // A plain field: tsconfig's erasableSyntaxOnly forbids parameter properties.
   readonly callback: ResizeObserverCallback;
 
   constructor(callback: ResizeObserverCallback) {

@@ -2,42 +2,15 @@
  * YIN fundamental-frequency estimation (de Cheveigné & Kawahara, 2002), with
  * the difference function computed through the FFT.
  *
- * Ported from the sibling tuner's `PitchDetector.kt`. That detector is the
- * reason this file is a port rather than a fresh implementation: picking the
- * loudest FFT peak is the obvious approach and the wrong one for strings,
- * because a plucked or bowed string often puts more energy into its second or
- * third partial than into its fundamental. The tuner measured a violin G♯3
- * whose fundamental sat at 0.064 of its second partial's amplitude, and a
- * cello C2 whose strongest partial during decay was its octave. YIN works on
- * periodicity rather than on spectral energy, so a weak fundamental does not
- * mislead it. The argument is in that repository's ADR 0001.
+ * Ported from the sibling tuner's `PitchDetector.kt`. Picking the loudest FFT
+ * peak fails on strings, whose fundamental is often weaker than a higher
+ * partial; YIN works on periodicity instead (the tuner's ADR 0001).
  *
- * ## The constants are measurements, not preferences
+ * The tuned constants were measured on Android at 44.1 kHz through an
+ * unprocessed microphone and have not been re-measured in a browser.
+ * Changing one means re-running a recordings corpus.
  *
- * Every tuned number below was fixed by probing real instrument recordings on
- * **Android, at 44.1 kHz, through an `UNPROCESSED` microphone**. None has been
- * re-measured in a browser, and there are three reasons that gap is not
- * cosmetic:
- *
- *  - A browser hands over whatever rate its hardware runs at — usually 48 kHz
- *    — and will not be argued with. Everything here that is a *ratio* survives
- *    that; everything counted in samples is derived from the measured rate
- *    rather than assumed, which is what `frameSizeFor` exists for.
- *  - A browser's microphone request applies echo cancellation, noise
- *    suppression and automatic gain control unless the capture layer turns
- *    them off. AGC in particular distorts a decaying string's pitch, which is
- *    the thing the tuner chose `UNPROCESSED` to avoid.
- *  - The tuner measured the *same tone on the same phone* 33 dB apart across
- *    two Android input sources. A browser is a third source nobody has
- *    measured, so any absolute level here is a guess until someone does.
- *
- * Changing one of these means re-running a recordings corpus, not reasoning
- * about it. Where no such corpus exists yet for the browser, the honest
- * position is that the number is inherited and unverified, and each is marked
- * that way below.
- *
- * Not reusable across streams: the scratch buffers are shared between calls,
- * so a detector belongs to exactly one analysis loop.
+ * Not reusable across streams: the scratch buffers are shared between calls.
  */
 
 import { Fft, type Samples, nextPow2 } from './fft';
@@ -54,25 +27,16 @@ export interface PitchEstimate {
 
 /**
  * The lowest note the app needs to hear: B0, the bottom string of a five-string
- * bass. Inherited from the tuner's ADR 0004, where it is a fact about the
- * instrument catalogue rather than a tuning choice.
+ * bass (the tuner's ADR 0004).
  */
 export const LOWEST_NOTE_HZ = 30.87;
 
 /**
  * The frame a detector needs, given the sample rate it actually got.
  *
- * YIN's integration window is half the frame, and the window has to hold
- * comfortably more than one period of the lowest note for the answer to be
- * stable — so the frame is four times the longest period, rounded up to a
- * power of two for the transform. The tuner tried half this and rejected it:
- * a 2048-sample window holds 1.4 periods of B0, which is below the point where
- * YIN is dependable down there (its ADR 0004).
- *
- * Derived rather than stored as 8192, because the browser decides the rate and
- * not us. At 44.1 kHz this reproduces the tuner's 8192 exactly; at 48 kHz it
- * is still 8192, and at 96 kHz it becomes 16384 without anyone having to
- * notice.
+ * Four times the longest period, rounded up to a power of two, so YIN's
+ * half-frame window holds enough periods of the lowest note to be stable
+ * (the tuner's ADR 0004). Derived, because the browser decides the rate.
  */
 export function frameSizeFor(sampleRate: number, lowestHz = LOWEST_NOTE_HZ): number {
   return nextPow2((4 * sampleRate) / lowestHz);
@@ -82,10 +46,7 @@ export interface PitchDetectorOptions {
   /** Measured, not assumed: whatever the capture layer reports. */
   sampleRate: number;
   frameSize?: number;
-  /**
-   * YIN's absolute threshold; lower is stricter about periodicity. Inherited
-   * from the tuner unchanged, measured on Android.
-   */
+  /** YIN's absolute threshold; lower is stricter. Inherited from the tuner. */
   threshold?: number;
   /** Search floor. Below B0 so a flat bottom string is still found. */
   minFrequencyHz?: number;
@@ -95,33 +56,20 @@ export interface PitchDetectorOptions {
 
 /**
  * Minimum d′ at the candidate lag before an octave correction is considered.
- *
- * Inherited measurement, Android: probing real recordings put correct
- * detections at or below d′ ≈ 0.04 and genuine octave-up errors at 0.09 and
- * above. Below this floor the lag is already a true period and every multiple
- * of it looks equally good, so there is nothing to decide — and without the
- * guard a perfectly periodic tone gets dragged an octave down.
+ * Inherited measurement. Below it the lag is already a true period, and
+ * without the guard a perfectly periodic tone is dragged an octave down.
  */
 const OCTAVE_CHECK_FLOOR = 0.02;
 
 /**
  * How much better the longer period must look before the detector moves to it.
- * Inherited measurement, Android: correct detections got *worse* at twice the
- * lag, by ratios of 2.1 to 3.5; genuine octave errors collapsed to about 0.03.
+ * Inherited measurement.
  */
 const OCTAVE_SWITCH_RATIO = 0.5;
 
 /**
- * Below this RMS the frame is treated as digital silence and no pitch is
- * reported.
- *
- * Inherited, and the one number here that is absolute rather than a ratio, so
- * the one most exposed to the browser being a different input path. The tuner
- * records a 33 dB spread between two Android sources alone; this sits at
- * −120 dBFS, far below anything either of them produced, which is why it has
- * survived being inherited blind. It is a backstop against an all-zero buffer,
- * not a judgement about loudness — that judgement belongs to whatever gates
- * these estimates, where it can be made against a learned floor.
+ * Below this RMS the frame is treated as digital silence. A backstop against
+ * an all-zero buffer, not a loudness judgement; the only absolute level here.
  */
 const SILENCE_RMS = 1e-6;
 
@@ -153,9 +101,7 @@ export class PitchDetector {
       minFrequencyHz = 27,
       maxFrequencyHz = 4200,
     } = options;
-    // The frame is sized for the search floor rather than for B0, because the
-    // floor is what the detector will actually look for: a bass tuned a
-    // semitone flat still has to be found.
+    // Sized for the search floor rather than B0, so a flat bass is still found.
     const frameSize = options.frameSize ?? frameSizeFor(sampleRate, minFrequencyHz);
 
     if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
@@ -168,11 +114,8 @@ export class PitchDetector {
 
     this.minTau = Math.max(2, Math.floor(sampleRate / maxFrequencyHz));
     this.maxTau = Math.floor(sampleRate / minFrequencyHz);
-    // The tuner clamps the longest lag to the window instead of refusing, and
-    // a detector that quietly stops searching below some frequency it was
-    // asked about is one that will be blamed for the silence. A frame too
-    // small for the range is a construction error: say so here rather than
-    // return null for every bass note at run time.
+    // A frame too small for the range is a construction error, rather than
+    // silently returning null for every bass note at run time.
     if (this.maxTau > this.windowSize - 1) {
       throw new Error(
         `A frame of ${frameSize} samples cannot hold a period of ${minFrequencyHz} Hz `
@@ -243,9 +186,8 @@ export class PitchDetector {
    * `d(τ) = Σⱼ x[j]² + Σⱼ x[j+τ]² − 2·Σⱼ x[j]·x[j+τ]`, where the first term is
    * constant, the second is a sliding window sum updated in O(1), and the
    * third is a cross-correlation obtained from one complex multiply between
-   * two transforms. A naive d(τ) is O(W·τmax) — for an 8192 frame that is
-   * 4096 × 4096 operations per frame, which is far too slow to run at the hop
-   * rate on a phone and no faster in a worker.
+   * third is a cross-correlation from one complex multiply. A naive d(τ) is
+   * O(W·τmax), far too slow at the hop rate on a phone.
    */
   private computeDifference(): void {
     const { frameSize, windowSize, centred, aRe, aIm, bRe, bIm, difference } = this;
@@ -327,9 +269,8 @@ export class PitchDetector {
     const { minTau, maxTau, normalised } = this;
     if (tau < 0 || normalised[tau] < OCTAVE_CHECK_FLOOR) return tau;
 
-    // Stop at the first multiple that qualifies. Once a lag is a true period
-    // every multiple of it looks just as good, so continuing would keep
-    // stepping down octaves for no reason.
+    // Stop at the first multiple that qualifies: every multiple of a true
+    // period looks just as good.
     for (let multiple = 2; multiple <= 4; multiple++) {
       const centre = tau * multiple;
       if (centre > maxTau) break;

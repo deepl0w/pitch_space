@@ -5,23 +5,17 @@ import {
 } from './intervals';
 
 /**
- * Interval identification by ear: naming the distance between two notes.
- *
- * Distinct from note identification, which names a single note — on its own
- * or against a reference. Naming the gap and naming the note are different
- * skills, and a learner can be fluent at one and hopeless at the other, so
- * they are separate exercises rather than modes of one.
+ * Interval identification: naming the distance between two notes. Separate
+ * from note identification because the two skills are learned independently.
  */
 export const intervalIdentification = defineExercise<
   IntervalSettings, IntervalExercise, IntervalResponse
 >({
   id: INTERVAL_EXERCISE_ID,
   name: 'Intervals',
-  // Both: the same interval read off the staff and heard are different
-  // skills, and a learner is routinely fluent at one and lost at the other.
+  // Reading and hearing an interval are different skills.
   presentations: ['listen', 'read'],
-  // Exact: an item is a projection of a setting, so narrowing to one
-  // is invertible rather than approximate. See ExerciseSpec.prefer.
+  // An item is a projection of a setting. See ExerciseSpec.prefer.
   aims: 'exact',
   description: 'Say how far apart two notes are, by ear or from the staff — or play it.',
   settings: intervalSettingsSchema,

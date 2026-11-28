@@ -1,16 +1,7 @@
 /**
- * Seeded random source.
- *
- * Every generator in `src/theory/` and `src/generate/` takes one of these
- * rather than calling Math.random, so an exercise is reproducible from its
- * seed. That is what lets a user report "seed 48213 gave me a bar that does
- * not scan" and lets a test assert over ten thousand generated exercises
- * without snapshotting any of them.
- *
- * Minting a seed is not this layer's job and does not happen here. The core
- * spends seeds; the app layer mints one when the user asks for a new
- * exercise, which is where the nondeterminism belongs and where it is
- * visible. See docs/adr/0005.
+ * Seeded random source. Generators take one instead of calling Math.random,
+ * so an exercise reproduces from its seed. Seeds are minted by the app layer,
+ * never here (ADR 0005).
  */
 export interface Rng {
   /** Uniform in [0, 1) */
@@ -19,14 +10,9 @@ export interface Rng {
 }
 
 /**
- * mulberry32 — small, fast, and good enough for musical choices.
- *
- * The seed is rejected rather than coerced. `>>> 0` silently maps NaN to 0,
- * truncates a fraction and wraps at 2^32, so `makeRng(0)` and
- * `makeRng(2 ** 32)` were one stream reporting two different seeds — and a
- * seed that does not identify its own stream is the one thing this module
- * exists to provide. Minting is the app layer's job (ADR 0005), so a bad seed
- * here is a bug there, and should say so.
+ * mulberry32: small, fast, and good enough for musical choices. A seed that is
+ * not an integer in [0, 2^32) is rejected rather than coerced, since coercion
+ * would give two seeds one stream.
  */
 export function makeRng(seed: number): Rng {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {

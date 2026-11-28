@@ -1,23 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
-/**
- * Open layers, innermost last, so Escape closes only the one on top.
- *
- * Two can be open at once now — the reference over a practice round, and
- * settings over that through the cog — and each used to listen for Escape on
- * the window, so one key press closed both and dropped the learner back past
- * the thing they were reading.
- */
+/** Open layers, innermost last, so Escape closes only the one on top. */
 const layers: object[] = [];
 
 /**
- * A layer over whatever is on screen, rather than a page in place of it.
- *
- * So the exercise underneath keeps its round and its audio: settings and the
- * reference both open this way, because a route change unmounts the practice
- * screen and with it the question being asked. Escape and the backdrop both
- * close it, because a thing that covers your work should be dismissible
- * without aiming at a button.
+ * A layer over whatever is on screen, so the exercise underneath keeps its
+ * round and audio. Escape and the backdrop both close it.
  */
 export function Overlay({ label, onClose, children }: {
   label: string;
@@ -25,9 +13,7 @@ export function Overlay({ label, onClose, children }: {
   children: ReactNode;
 }) {
   const done = useRef<HTMLButtonElement>(null);
-  // Read through a ref so the effects below run once: a fresh `onClose` on
-  // every render would otherwise re-register this layer and move it to the
-  // top of the stack whenever its parent re-rendered.
+  // Through a ref, so a fresh `onClose` does not re-register the layer.
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; }, [onClose]);
 
@@ -44,14 +30,7 @@ export function Overlay({ label, onClose, children }: {
     };
   }, []);
 
-  /*
-    Focus moves into the layer and comes back where it was.
-
-    Without this a keyboard user opened the layer and stayed on the control
-    underneath it, tabbing through a page they could no longer see; and on
-    closing, focus fell to the document, so the next Tab started from the
-    top of the page instead of from the button they had pressed.
-  */
+  // Focus moves into the layer and comes back where it was.
   useEffect(() => {
     const before = document.activeElement;
     done.current?.focus();
@@ -61,22 +40,9 @@ export function Overlay({ label, onClose, children }: {
   }, []);
 
   /*
-    Hold the page still underneath.
-
-    `.overlay` is fixed and scrolls its own content, which is enough
-    until the content fits — then a wheel over the backdrop has nothing
-    to scroll, falls through to the document, and moves the page behind
-    the panel. Worst on a phone, where the backdrop is the 16px either
-    side of a full-width panel and is most of what a thumb lands on.
-
-    The padding is not cosmetic. Removing the scrollbar by hiding
-    overflow widens the content box by its width, so every centred thing
-    on the page jumps sideways as the layer opens and back as it closes —
-    replacing a scroll nobody wanted with a lurch nobody wanted. The gap
-    is measured rather than assumed because it is zero on overlay
-    scrollbars, which is most phones and some desktops. A layer opened
-    over another saves and restores the first one's lock, so they unwind
-    in order.
+    Lock the page underneath, or a wheel over the backdrop scrolls it. The
+    padding replaces the hidden scrollbar's measured width so centred
+    content does not jump; nested layers restore in order.
   */
   useEffect(() => {
     const root = document.documentElement;

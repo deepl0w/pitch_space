@@ -12,24 +12,11 @@ import type {
   BaseSettings, ExerciseBase, ExerciseSpec, ItemId, Result, SettingsSchema,
 } from '../types';
 
-/**
- * Twenty-four chord types, named by ear or read off the staff.
- *
- * The question is the *quality* — what makes a chord minor-major seventh
- * rather than what its root is — so the root is drawn at random and the
- * buttons say "Half-diminished 7th". The same reason the scale and degree
- * exercises transpose: a learner who only ever hears chords on C has
- * learned three particular keyboards shapes.
- *
- * **Inversions are a separate question and are asked separately.** Whether
- * a chord is a dominant seventh, and which of its notes is in the bass,
- * are two skills, and the second is much harder by ear. They are one
- * setting here rather than two exercises because the *answer* stays one
- * thing — a quality, with an inversion attached when the setting is on —
- * and because the progression exercise already demonstrates what happens
- * when a palette has to carry both: it refuses inversions outright because
- * seven buttons would become thirty.
- */
+/*
+  Chord qualities, named by ear or read off the staff. The question is the
+  quality, so the root moves. Inversions are an optional second question,
+  asked through a separate setting.
+*/
 
 /** The modes this exercise can serve, for its field and its coercion alike. */
 const CHORD_MODES = ['listen', 'read'] as const;
@@ -46,35 +33,15 @@ export const SOUNDING_LABELS: Record<ChordSounding, string> = {
   arpeggio: 'One note at a time',
 };
 
-/**
- * Where to start: the four triads, which is what a chord is before it is
- * anything else.
- *
- * A default and not a tier — see ADR 0027. Which qualities you practise is
- * the setting, and the twenty-four chips below are the whole of it.
- */
+/** The default types, the four triads: a starting point, not a tier (ADR 0027). */
 const STARTING_TYPES = ['maj', 'min', 'dim', 'aug'];
 
 export interface ChordSettings extends BaseSettings {
   /** Which chord qualities may be asked. Never empty; the panel refuses that. */
   types: readonly string[];
-  /**
-   * Which roots to build on, by sounding pitch name. Empty is all twelve.
-   *
-   * The roots rather than the keys, because this exercise has no key: a
-   * chord quality is the same shape wherever it starts, which is the whole
-   * reason the root is drawn at random. Narrowing it is for the learner
-   * who wants the shapes under one hand before moving them.
-   */
+  /** Which roots to build on, by sounding pitch name. Empty is all twelve. */
   roots: readonly string[];
-  /**
-   * Ask which note is in the bass as well as what the chord is.
-   *
-   * Off by default because it is a markedly harder question by ear and
-   * answering it wrongly should not cost credit for a quality the
-   * listener did name correctly — which it would, since the item would
-   * then be the pair.
-   */
+  /** Ask which note is in the bass as well; off by default as the harder question. */
   inversions: boolean;
   sounding: ChordSounding;
   /** Drop-2 rather than a bare stack: what a pianist's hand actually does. */
@@ -115,33 +82,20 @@ export const CHORD_DEFAULTS: ChordSettings = {
   roots: [],
 };
 
-/**
- * Roots drawn from.
- *
- * One spelling per sounding root, as in the scale exercise: a chord on G♯
- * and one on A♭ are the same sound, and offering both makes two questions
- * out of one by ear while `spellChord` has to write double accidentals for
- * the altered qualities on the far side.
- */
+// One spelling per sounding root, avoiding double accidentals in altered qualities.
 const ROOTS: readonly Pitch[] = [
   'C3', 'Db3', 'D3', 'Eb3', 'E3', 'F3', 'F#3', 'G3', 'Ab3', 'A3', 'Bb3', 'B3',
 ].map(parsePitch);
 
 export function allowedTypes(settings: ChordSettings): ChordType[] {
   const wanted = settings.types.length ? settings.types : CHORD_DEFAULTS.types;
-  // Through CHORD_TYPES, so the buttons appear in the catalogue's order and
-  // not in whichever order the setting happened to be stored in.
+  // Filtered from CHORD_TYPES so buttons follow the catalogue's order.
   return CHORD_TYPES.filter((t) => wanted.includes(t.id));
 }
 
 /**
- * The item is the quality, and the inversion only when it is being asked.
- *
- * `chord:dom7` and `chord:dom7:inv2` are different items on purpose. Naming
- * a dominant seventh and hearing that its fifth is in the bass are
- * different skills with different learning curves, and folding them into
- * one id would mean a listener who has mastered the quality never sees the
- * item settle.
+ * The item id: the quality, plus the inversion only when it is asked, since
+ * the two are different skills.
  */
 export function chordItemId(typeId: string, inversion: number | null): ItemId {
   return (inversion === null || inversion === 0
@@ -164,9 +118,7 @@ export function generateChord(spec: ExerciseSpec<ChordSettings>): ChordExercise 
   const rng = makeRng(spec.seed);
   const settings = spec.settings;
   const types = allowedTypes(settings);
-  // The wish names a quality and, when inversions are on, an inversion.
-  // Both are projections of settings, so both are aimed exactly; the
-  // inversion half is read further down where the inversion is chosen.
+  // The wish names a quality and maybe an inversion; both are aimed exactly.
   const wished = types.find((t) => chordItemId(t.id, null) === spec.prefer
     || inversionsOf(t).some((inv) => chordItemId(t.id, inv) === spec.prefer));
   const chosen = wished
@@ -208,23 +160,17 @@ export function gradeChord(exercise: ChordExercise, response: ChordResponse): Re
   const correct = rightQuality && rightBass;
 
   const type = chordType(exercise.typeId);
-  // Through `chordSymbol` rather than built here, so an inverted chord
-  // reads "Am/E" and names the bass it is being asked about. The hand-rolled
-  // version said "Am" for every inversion, which is the answer with the
-  // interesting half left out.
+  // `chordSymbol` names the bass of an inverted chord ("Am/E").
   const symbol = chordSymbol(chord(exercise.root, type, exercise.inversion));
   const position = asking ? `, ${INVERSION_LABELS[exercise.inversion]}` : '';
-  // A response can carry an inversion this chord does not have, from a
-  // stored answer or a malformed one; naming it as "undefined" would be
-  // worse than not naming it.
+  // A malformed response may carry an inversion this chord lacks.
   const said = INVERSION_LABELS[response.inversion ?? -1] ?? 'something else';
 
   return {
     correct,
     feedback: correct
       ? `Yes — ${symbol}${position}.`
-      // Said apart, because getting the quality and missing the bass is
-      // most of the way there and a flat "no" teaches otherwise.
+      // Right quality, wrong bass is said apart from a plain miss.
       : rightQuality
         ? `${type.name} was right. It was ${INVERSION_LABELS[exercise.inversion]}, not `
           + `${said} — ${symbol}.`
@@ -252,18 +198,8 @@ export function chordVoicesFor(exercise: ChordExercise): Voice[] {
 }
 
 /**
- * Another chord on offer, sounded as the question was: the same root, the
- * same voicing and the same sounding.
- *
- * For hearing a wrong answer against the right one, as the interval
- * exercise's marked chips do. One thing differs at a time. A quality chip
- * keeps the question's inversion and changes the quality; a bass chip keeps
- * the quality and changes the inversion — so each comparison is about the
- * half of the answer it is on.
- *
- * An inversion the chosen chord lacks — second inversion asked of a
- * seventh, a triad offered beside it — falls to its highest, rather than
- * putting a note in the bass the chord does not contain.
+ * Another offered chord, sounded on the question's root, voicing and sounding,
+ * to compare a wrong answer by ear. An inversion the chord lacks falls to its highest.
  */
 export function chordAnswerVoices(
   exercise: ChordExercise,
@@ -284,8 +220,6 @@ function voicesOf(pitches: readonly Pitch[], sounding: ChordSounding): Voice[] {
       { eventGap: ARPEGGIO_GAP, rollGap: 0, hold: ARPEGGIO_GAP * 2.2 },
     );
   }
-  // A block chord, struck together: `rollGap` zero, or it becomes an
-  // arpeggio and a different question.
   return schedule([{ midis }], { eventGap: 0, rollGap: 0, hold: HOLD });
 }
 
@@ -329,19 +263,12 @@ export const chordSettingsSchema: SettingsSchema<ChordSettings> = {
     presentationField(CHORD_MODES),
     {
       kind: 'multi', id: 'roots', label: 'Roots',
-      // The id carries the octave and the label does not: the registry
-      // guard asks that an option be labelled for a reader rather than
-      // reusing the parser's string, and the sounding root is what the
-      // setting actually names.
+      // The id carries the octave; the label is the engraved name, as the registry guard requires.
       options: ROOTS.map((r) => ({
         id: pitchName(r, true),
-        // Engraved, like the tonic chips elsewhere: a musician reads `D♭`,
-        // and `Db` is the parser's spelling showing through.
         label: pitchName(r, false).replace('b', '♭').replace('#', '♯'),
       })),
       selected: (s) => (s.roots.length ? s.roots : ROOTS.map((r) => pitchName(r, true))),
-      // Refused when empty, like every other multi-select here: a row with
-      // none lit cannot say whether it means all or nothing.
       apply: (s, options) => (options.length === 0 ? s : { ...s, roots: [...options] }),
     },
     {
@@ -354,11 +281,7 @@ export const chordSettingsSchema: SettingsSchema<ChordSettings> = {
     },
     {
       kind: 'toggle', id: 'inversions', label: 'Which note is in the bass',
-      // Its own caption, because it is the one toggle that changes what
-      // is *asked* rather than what the generator may use — the home
-      // card calls it "the harder question" and inside the panel it
-      // was a pill in the middle of the chord list, styled exactly like
-      // "Major" and "Dominant 7th".
+      // Its own caption: it changes what is asked, not what may be generated.
       group: 'Also ask',
       selected: (s) => s.inversions,
       apply: (s, on) => ({ ...s, inversions: on }),

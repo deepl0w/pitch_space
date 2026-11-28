@@ -2,15 +2,11 @@ import { type Pitch, accidentalGlyph, diatonicOf, midiOf, respell } from './pitc
 import { type Key, keyPitches } from './key';
 import { type Chord, type ChordType, chord, chordType, spellChord } from './chord';
 
-/**
- * Roman numerals, kept symbolic and realised into pitches as late as possible.
- *
- * The point of the indirection is spelling. A numeral names a scale degree,
- * and the degree fixes the root's *letter* before any accidental is chosen —
- * which is the whole reason V/V in C comes out D–F#–A and not D–Gb–A. A
- * generator that worked in pitch classes and spelled afterwards would have no
- * way to know which of those two was meant.
- */
+/*
+  Roman numerals, kept symbolic and realised into pitches late, because the
+  degree fixes the root's letter before any accidental: V/V in C is D–F♯–A,
+  not D–G♭–A.
+*/
 
 export type Degree = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -80,13 +76,8 @@ function transpose(p: Pitch, steps: number, semitones: number): Pitch {
 }
 
 /**
- * Realise a numeral as a spelled chord in a key.
- *
- * An applied chord is realised against its target rather than against the
- * home key: V/ii in C is built a fifth above the root of ii, which gives A and
- * not the A that happens to be degree 6. The two coincide here and diverge the
- * moment the target is itself altered, which is exactly the case worth getting
- * right.
+ * Realise a numeral as a spelled chord in a key. An applied chord is built
+ * from its target's root, not the home key, which matters once the target is altered.
  */
 export function realizeNumeral(key: Key, n: RomanNumeral): Chord {
   const type = chordType(n.typeId);
@@ -118,19 +109,8 @@ export function realizePitches(key: Key, n: RomanNumeral): Pitch[] {
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
-/**
- * Figured bass for an inversion.
- *
- * The inversion is taken modulo the chord size, matching `voiceChord`. Taking
- * `Math.min` instead meant the figure and the sound disagreed: a triad at
- * inversion 3 printed I64 while sounding in root position, and a negative
- * inversion printed "Iundefined".
- *
- * Only triads and sevenths get figures, because only they have them. An added
- * sixth, a suspension and the extended chords have no standard figured bass,
- * so the suffix carries the quality and an inversion is named outright rather
- * than dressed up in figures that would mean something else.
- */
+// Figured bass for an inversion, taken modulo chord size to match `voiceChord`.
+// Only triads and sevenths have standard figures; others name the inversion outright.
 function figures(type: ChordType, inversion: number): string {
   const size = type.semitones.length;
   const inv = ((inversion % size) + size) % size;
@@ -138,13 +118,7 @@ function figures(type: ChordType, inversion: number): string {
   if (type.family === 'seventh' || (type.family === 'altered' && size === 4)) {
     return ['7', '65', '43', '42'][inv];
   }
-  // A figure names an interval above the bass; an added sixth is a chord
-  // member. Spelling it "6" is a category error that happens to collide with
-  // one of the commonest numerals there is — I6 would mean both a major triad
-  // in first inversion and a major sixth in root position, and a quiz showing
-  // I6 could not mark either answer. "add6" says which it is. It also drops
-  // the redundancy in the minor case, where the lowercase numeral has already
-  // said minor and the old "im6" said it twice.
+  // "add6", not "6", which would collide with a first-inversion triad.
   if (type.family === 'sixth') return 'add6' + (inv === 0 ? '' : ` inv${inv}`);
   return type.suffix + (inv === 0 ? '' : ` inv${inv}`);
 }
@@ -166,17 +140,9 @@ export function numeralText(n: RomanNumeral): string {
   let quality = '';
   if (n.typeId === 'dim' || n.typeId === 'dim7') quality = 'o';
   else if (n.typeId === 'm7b5') quality = 'ø';
-  // A major seventh is marked; a minor one is the default reading of the
-  // figure. Without this, maj7 and dom7 on the same degree both printed
-  // "I7" — and the key does not resolve it, because IV7 in a major key is
-  // genuinely ambiguous between the diatonic IVmaj7 and a borrowed
-  // dominant, and the corpus contains both. Same category error add6 fixed
-  // for the sixths: two chords rendering to one string. For a progression
-  // exercise where the user names what each chord is doing, that is
-  // correctness rather than cosmetics.
+  // A major seventh is marked so maj7 and dom7 on one degree never print alike.
   else if (n.typeId === 'maj7' || n.typeId === 'minmaj7') quality = 'maj';
-  // aug7 takes the seventh figures, so without the sign it prints as a plain
-  // dominant seventh — a different chord, not a shorthand for this one.
+  // Without the sign aug7 would print as a plain dominant seventh.
   else if (n.typeId === 'aug' || n.typeId === 'aug7') quality = '+';
   const text = accidentalGlyph(n.chromaticAlter) + cased + quality + figures(type, n.inversion);
   if (n.appliedTo === undefined) return text;

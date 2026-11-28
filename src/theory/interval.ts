@@ -21,30 +21,16 @@ const BASE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
 const IS_PERFECT = [true, false, false, true, true, false, false];
 
 /**
- * The interval from one pitch to another, in whichever order they come.
- *
- * `number` is always the ascending magnitude and `direction` says which way it
- * was measured, because every caller that wants the size wants it positive. An
- * earlier version took (low, high) and stated the ordering only in its
- * parameter names: given a descending pair it returned number 0 and printed
- * "m0", or "P-6" for a descending octave. Judging a played note against the one
- * that was asked for hits that case constantly, so the precondition had to go
- * rather than be documented.
- *
- * Direction is the direction on the staff, so an altered unison has none: C to
- * Cb and C to C# both stay on the same step, and there the sign of `semitones`
- * is carrying the quality rather than a direction. Taking the magnitude of both
- * components independently would collapse those two into one interval.
+ * The interval from one pitch to another, in either order. `number` is the
+ * ascending magnitude and `direction` says which way. An altered unison has
+ * no direction, so the sign of `semitones` carries its quality.
  */
 export function intervalBetween(from: Pitch, to: Pitch): Interval {
   const diatonic = diatonicOf(to) - diatonicOf(from);
   const semitones = midiOf(to) - midiOf(from);
   if (diatonic === 0) return { number: 1, semitones, direction: 0 };
   const direction = diatonic > 0 ? 1 : -1;
-  // `|| 0` normalises negative zero, which measuring downwards produces
-  // whenever the two pitches sound alike on different steps: Db to C# counts 0
-  // semitones, and -0 compares equal under === but not under Object.is, so an
-  // interval would fail a toEqual against the same interval measured upwards.
+  // `|| 0` normalises the negative zero a downward enharmonic pair produces.
   return {
     number: Math.abs(diatonic) + 1,
     semitones: semitones * direction || 0,

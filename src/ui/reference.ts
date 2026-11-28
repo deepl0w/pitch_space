@@ -7,20 +7,9 @@ import { INTERVAL_DIRECTIONS, INTERVAL_SLUGS } from '../exercises/interval-id/in
 import type { ItemId } from '../exercises/types';
 
 /**
- * Where in the theory reference an answered item is explained.
- *
- * Asked for as "a small button taking you to information on that specific
- * thing" after a question. Keyed on item ids, the strings an exercise already
- * reports about itself, so the exercise needs to know nothing about the
- * reference and the coverage question is a sweep over the ids rather than a
- * hope (the same reasoning as the song table in `exercises/songs.ts`).
- *
- * `focus` is in the page's own terms — a scale id, a key id, a metre — rather
- * than the item id handed on, so no reference page has to parse an
- * exercise's ids, and a page that changes its ids is checked here.
- *
- * Here and not under `exercises/`: it names reference routes, which are the
- * app's, and ADR 0029 keeps an exercise's plain modules out of `ui/`.
+ * Where in the theory reference an answered item is explained, keyed on item
+ * ids so exercises need know nothing about the reference. `focus` is in the
+ * page's own terms. Lives in `ui/` because it names app routes (ADR 0029).
  */
 export type ReferenceRoute = 'intervals' | 'scales' | 'chords' | 'key-chords' | 'circle' | 'rhythms';
 
@@ -29,10 +18,7 @@ export interface ReferenceTarget {
   readonly focus: string;
   /** The note a scale page starts on, when the question had a key. */
   readonly tonic?: string;
-  /**
-   * The one thing on the page the question was about, when the page shows
-   * several: the numeral a progression item names, among a key's seven.
-   */
+  /** The one thing on the page the question was about, such as a numeral among seven. */
   readonly mark?: string;
 }
 
@@ -52,20 +38,11 @@ function askedIn(asked: string | undefined, mode: Mode): Key | undefined {
 }
 
 /**
- * The reference page for an item, or nothing.
+ * The reference page for an item, or null for an item with no page or an id
+ * this release does not recognise.
  *
- * `asked` is the key the question was in (`ExerciseBase.keyId`). Progression
- * and degree items name a mode and not a key, so without it their page opens
- * on C major or A minor; with it, on the key the learner just heard. A second
- * argument rather than a richer id, because the id is what history is keyed
- * on and the key is only where to point. Required though it may be
- * `undefined`: optional, leaving it out compiled and silently sent every
- * look-up to C, which is how the seed on `songHint` was lost the day before.
- *
- * Nothing is a real answer and shows no button: a cadence is graded by no
- * exercise yet and has no page, and an id this release does not recognise —
- * history outlives the code that wrote it — should cost a button rather than
- * open a page at an arbitrary default that claims to be about it.
+ * `asked` is the key the question was in; required though it may be
+ * `undefined`, because leaving it out silently sent every look-up to C.
  */
 export function referenceFor(item: ItemId, asked: string | undefined): ReferenceTarget | null {
   const [kind, ...rest] = item.split(':');
@@ -84,8 +61,7 @@ export function referenceFor(item: ItemId, asked: string | undefined): Reference
       return CHORD_TYPES.some((t) => t.id === rest[0])
         ? { route: 'chords', focus: rest.join(':') } : null;
     case 'degree':
-      // A degree is heard against its scale, and the scale page labels each
-      // note with the degree it is.
+      // The scale page labels each note with its degree.
       if (!isMode(rest[1])) return null;
       return {
         route: 'scales',
@@ -93,8 +69,7 @@ export function referenceFor(item: ItemId, asked: string | undefined): Reference
         ...withTonic(askedIn(asked, rest[1])),
       };
     case 'progression':
-      // The key the question was in, or the mode's plainest key when the
-      // caller has none: every diatonic chord the numeral could be is on it.
+      // The asked key, or the mode's plainest one.
       if (!isMode(rest[0])) return null;
       return {
         route: 'key-chords',

@@ -11,26 +11,9 @@ import type {
 } from '../types';
 
 /**
- * Read or hear a rhythm, then play it back in time.
- *
- * **The answer is a performance, not a choice**, and that is the whole
- * reason this exercise is shaped differently from the other five. Naming
- * a rhythm off a list tests reading a rhythm; the thing a musician
- * practises is placing it. So the user taps it, and grading is the same
- * dynamic-programming alignment the microphone path will use when it
- * exists — `alignRhythm` was written for onsets off a detector and does
- * not care where the attacks came from.
- *
- * Tapping is not a stand-in for the microphone that the brief asks for.
- * It is how rhythm is practised away from an instrument, and it stays
- * worth having after capture lands: the same exercise, a different
- * source of attacks.
- *
- * **The item is the cell**, not the bar and not the exercise. "The
- * syncopated beat" is a figure you get better at; the bar it landed in
- * is not. `generateRhythm` carries the cell ids out for this, because
- * the events cannot recover them — two sixteenths and an eighth look the
- * same whether they came from one cell or two.
+ * Read a rhythm, then tap it back in time. The answer is a performance, graded
+ * by the same alignment the microphone path uses. The item is the cell, not
+ * the bar; `generateRhythm` carries cell ids because the events cannot recover them.
  */
 
 export const RHYTHM_EXERCISE_ID = 'rhythm-id';
@@ -63,14 +46,7 @@ export interface RhythmExercise extends ExerciseBase {
   readonly meter: string;
   readonly tempo: number;
   readonly bars: readonly RhythmBar[];
-  /**
-   * When each written attack falls, in seconds from the first beat.
-   *
-   * Precomputed because both halves need it and neither should derive it
-   * again: the playback schedules from it and the grader aligns against
-   * it, and two derivations of "where the notes are" is how a question
-   * comes to be marked against a different rhythm from the one it played.
-   */
+  /** When each written attack falls, in seconds from the first beat; shared by playback and grading. */
   readonly onsets: readonly number[];
   /** Which cell each onset belongs to, parallel to `onsets`. */
   readonly onsetCells: readonly string[];
@@ -83,17 +59,7 @@ export interface RhythmResponse {
 }
 
 export const RHYTHM_DEFAULTS: RhythmSettings = {
-  /*
-    Read, and only read. Listening was offered until it was tried as a
-    learner rather than as a test: it played a rhythm, took your taps and
-    told you "you were behind the beat", and never drew the rhythm at any
-    point — not while you answered, not after. There was nothing to learn
-    from, because the thing you got wrong was never shown to you.
-
-    Hearing a rhythm and playing it back is a real skill and this is not a
-    judgement on it. It needs the notation revealed against your attempt to
-    be worth practising, and that is a different exercise from this one.
-  */
+  // Read only: listening never showed the rhythm, so there was nothing to learn from.
   presentation: 'read',
   meter: '4/4',
   bars: 2,
@@ -114,19 +80,8 @@ export function secondsAt(tick: number, tempo: number): number {
 }
 
 /**
- * Every figure these settings admit.
- *
- * Derived from the catalogue and the constraints, not sampled from the
- * generator. The first version ran 120 seeds and collected what came
- * back, which is a denominator that depends on how long you looked —
- * it under-listed a rare cell, and the contract test caught it as an
- * item listed-but-never-tested in the other direction the moment the
- * sweeps disagreed about the budget. A list that has to be sampled to
- * be known is not a list.
- *
- * The filters are the selector's own, in the same order `isAllowed`
- * applies them: the kind of beat the metre has, then rests, tuplets and
- * whether syncopation is allowed at all.
+ * Every figure these settings admit, derived from the catalogue with the
+ * selector's own filters rather than sampled from the generator.
  */
 export function rhythmItems(settings: RhythmSettings): readonly ItemId[] {
   const ts = meterOf(settings);
@@ -135,17 +90,11 @@ export function rhythmItems(settings: RhythmSettings): readonly ItemId[] {
       if (cell.tags.includes('rest') && !settings.rests) return false;
       if (cell.tags.includes('tuplet') && !settings.tuplets) return false;
       if (cell.tags.includes('syncopated') && settings.syncopation === 0) return false;
-      // A two-beat cell needs two beats of the same length beside each
-      // other, which an additive metre like 7/8 does not always have.
+      // A two-beat cell needs two adjacent equal beats, which additive metres may lack.
       if (cell.beats === 2 && !ts.beatDurations.some((d, i) => ts.beatDurations[i + 1] === d)) {
         return false;
       }
-      // A figure made only of rests is silence. It can be *in* the bar —
-      // a bar of nothing but rests is refused, a beat of them is not —
-      // but the user plays nothing for it and grading has nothing to
-      // credit, so it belongs in the exercise and not in the schedule's
-      // denominator. The same distinction as the key a degree question
-      // happens to pick: contained, not tested.
+      // An all-rest figure can appear but asks nothing to be played, so it is not tested.
       if (cell.events.every((e) => e.rest)) return false;
       return true;
     })
@@ -178,8 +127,7 @@ export function generateRhythmExercise(
   const onsetCells: string[] = [];
   for (const bar of bars) {
     for (const event of bar.events) {
-      // Rests are not attacks, and a note tied from the one before it is
-      // the same attack continuing — tapping it again would be wrong.
+      // Rests and tied continuations are not attacks.
       if (event.isRest || event.tiedFromPrevious) continue;
       onsets.push(secondsAt(event.startTick, settings.tempo));
       onsetCells.push(cellAt(bar, event.startTick, settings));
@@ -201,12 +149,8 @@ export function generateRhythmExercise(
 }
 
 /**
- * Which cell an attack belongs to.
- *
- * By beat position rather than by counting events, because a cell may be
- * two beats long and a bar's cells are placed beat by beat. A tick that
- * lands past the last placement — which a tie across the bar line can
- * produce — is credited to the last cell rather than dropped.
+ * Which cell an attack belongs to, by beat position. A tick past the last
+ * placement (a tie over the bar line) goes to the last cell.
  */
 function cellAt(bar: RhythmBar, tick: number, settings: RhythmSettings): string {
   const ts = meterOf(settings);
@@ -215,9 +159,7 @@ function cellAt(bar: RhythmBar, tick: number, settings: RhythmSettings): string 
   for (let i = 0; i < ts.beatStarts.length; i += 1) {
     if (within >= ts.beatStarts[i]) beat = i;
   }
-  // `cellIds` is one per placement, and a two-beat placement covers two
-  // beat slots — so walk the placements accumulating their spans rather
-  // than indexing by beat.
+  // Placements may span two beats, so accumulate spans rather than index by beat.
   let at = 0;
   for (const [i, id] of bar.cellIds.entries()) {
     const span = spanOf(bar, i);
@@ -227,43 +169,20 @@ function cellAt(bar: RhythmBar, tick: number, settings: RhythmSettings): string 
   return bar.cellIds[bar.cellIds.length - 1] ?? '';
 }
 
-/**
- * How many beats a placement covers.
- *
- * Read off the catalogue rather than stored on the bar: `cellIds` is the
- * identity and `CELLS` already knows the span, so storing it would be a
- * second copy that can disagree. One for an id this build does not
- * recognise, which cannot happen today and would otherwise loop.
- */
+/** Beats per cell, read off the catalogue; an unknown id counts as one. */
 const CELL_BEATS = new Map(CELLS.map((c) => [c.id, c.beats]));
 
 function spanOf(bar: RhythmBar, index: number): number {
   return CELL_BEATS.get(bar.cellIds[index]) ?? 1;
 }
 
-/**
- * What the user hears: a count-in, then the rhythm.
- *
- * The count-in is the whole of what makes this answerable. Without it
- * there is no shared downbeat, and "play it back in time" has no time to
- * be in — the first tap would define the tempo and every error after it
- * would be measured against the user's own guess.
- */
+/** What the user hears: an optional count-in, then the rhythm. */
 export function rhythmVoices(
   exercise: RhythmExercise,
   options: { silent?: boolean; countIn?: boolean } = {},
 ): Voice[] {
   const beat = beatSeconds(exercise.tempo);
-  /*
-    The count-in belongs to answering, not to listening.
-
-    It exists so that "play it back in time" has a time to be in — without a
-    shared downbeat the first tap sets the tempo and every error after it is
-    measured against the user's own guess. None of that applies to hearing
-    the rhythm: there is nothing to measure, the tempo is in the playback
-    itself, and four clicks in front of a two-bar figure is three seconds of
-    waiting to hear a thing you asked to hear.
-  */
+  // The count-in gives answering a shared downbeat; listening does not need one.
   const countIn = options.countIn ?? true;
   const lead = countIn ? exercise.countInBeats * beat : 0;
   const voices: Voice[] = [];
@@ -273,7 +192,7 @@ export function rhythmVoices(
         midi: midiOf(CLICK_PITCH),
         start: i * beat,
         duration: 0.06,
-        // The downbeat louder, so a count-in says where "one" is.
+        // A louder downbeat marks "one".
         gain: i === 0 ? 1 : 0.55,
       });
     }
@@ -297,9 +216,7 @@ export function gradeRhythm(exercise: RhythmExercise, response: RhythmResponse):
     beatSeconds: beatSeconds(exercise.tempo),
   });
 
-  // Every written attack placed, nothing extra. A tap inside the window
-  // but poorly placed still counts as the note being there — the score
-  // says how well, and the verdict says whether it was played at all.
+  // Every written attack placed and nothing extra; the score says how well.
   const correct = alignment.missed.length === 0
     && alignment.extra.length === 0
     && alignment.matched.every((m) => m.score > 0);
@@ -312,13 +229,7 @@ export function gradeRhythm(exercise: RhythmExercise, response: RhythmResponse):
 }
 
 /**
- * One outcome per cell, credited on the attacks that belong to it.
- *
- * A cell is right when every attack in it was matched and none of them
- * was at the edge of the window. Crediting the bar instead would tell
- * the schedule that a learner who placed three figures and fluffed the
- * fourth knows none of them, which is the complaint ADR 0007 makes about
- * a single verdict for a whole exercise.
+ * One outcome per cell: right when every attack in it was placed (ADR 0007).
  */
 function creditCells(exercise: RhythmExercise, alignment: RhythmAlignment): Result['outcomes'] {
   const scoreByOnset = new Map<number, number>();
@@ -329,9 +240,7 @@ function creditCells(exercise: RhythmExercise, alignment: RhythmAlignment): Resu
     const placed = (scoreByOnset.get(i) ?? 0) > 0;
     byCell.set(cell, (byCell.get(cell) ?? true) && placed);
   }
-  // An extra tap is not attributable to a cell — it answers no written
-  // note — so it fails the exercise and is reported in the verdict
-  // rather than being charged to whichever figure it landed nearest.
+  // An extra tap answers no written note, so it fails the verdict rather than a cell.
   return [...byCell].map(([cell, right]) => ({ item: `cell:${cell}` as ItemId, correct: right }));
 }
 
@@ -346,13 +255,7 @@ function verdict(alignment: RhythmAlignment, exercise: RhythmExercise): string {
     parts.push(`${alignment.extra.length} extra ${alignment.extra.length === 1 ? 'tap' : 'taps'}`);
   }
 
-  /*
-    Lag reported separately from scatter, which is the distinction
-    `meanErrorSeconds` exists for and the one that changes the advice. A
-    player consistently behind the click has a different thing to fix
-    from one who is merely untidy, and "you were 40 ms out" tells
-    neither of them which they are.
-  */
+  // Report consistent lag apart from scatter, since they need different fixes.
   const ms = Math.round(alignment.meanErrorSeconds * 1000);
   const tolerance = Math.round(alignment.toleranceSeconds * 1000);
   if (Math.abs(ms) >= tolerance / 3) {
@@ -368,17 +271,8 @@ function verdict(alignment: RhythmAlignment, exercise: RhythmExercise): string {
 }
 
 /**
- * The rhythm on one pitch: no pitch is being asked about.
- *
- * Tuplets are carried through rather than dropped. A triplet drawn as
- * three plain eighths is a bar that does not add up — the notes are
- * right and the notation is a lie — and `ScoreNote.tuplet` exists for
- * exactly this. Ties are not carried, because this generator never
- * produces one: cells are beat-aligned and a bar is built from whole
- * cells, so nothing crosses a boundary. Swept over every metre and
- * every constraint set, 24,094 events and not one tie; the day
- * `rhythm.ts` learns to split across a bar line, this needs the other
- * half and the renderer needs to grow it.
+ * The rhythm on one pitch. Tuplets are carried through; ties are not, because
+ * the generator never produces one across a cell boundary.
  */
 export function rhythmScoreSpec(exercise: RhythmExercise): ScoreSpec {
   const notes: ScoreNote[] = [];

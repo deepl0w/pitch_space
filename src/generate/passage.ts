@@ -10,23 +10,10 @@ import type { RhythmBar } from './rhythm';
 /**
  * A whole piece of generated music: harmony, rhythm and a line over them.
  *
- * The three layers each worked and **nothing joined two of them**. The
- * only place they had ever met was a path built by hand inside a test,
- * which is how an interface comes to be right by accident — the test
- * knows what it meant, so it supplies what it meant, and the seam never
- * has to say anything.
- *
- * The order is not negotiable and is the argument for this file existing.
- * Harmony is planned before a chord exists, because a phrase shape cannot
- * fall out of chord choices made one at a time. The rhythm comes from
- * motifs rather than bar by bar, because a phrase is one idea restated
- * and four independent bars are four bars. The melody comes last, because
- * it is the only layer that can be told what the other two decided —
- * which chord is sounding, and what shape the idea had the first time.
- *
- * It decides nothing an exercise should decide. There is no difficulty
- * here, no presentation and no grading: an exercise says what music it
- * wants and this says what the music is.
+ * Harmony is planned first so the phrase has a shape, rhythm comes from
+ * motifs so a phrase is one idea restated, and the melody comes last because
+ * only it can be told what the other two decided. No difficulty,
+ * presentation or grading here.
  */
 
 export interface Passage {
@@ -53,13 +40,8 @@ export interface PassageOptions {
 }
 
 /**
- * Split the caller's stream into one per layer.
- *
- * Separate and exported so the constraint above is checkable from
- * outside: a test pins the three seeds this returns for a known parent
- * seed, and a draw inserted anywhere before it moves all three. Without
- * that the rule lives only in the comment, which is the shape of guard
- * this project has twice found could not fail.
+ * Split the caller's stream into one per layer. Exported so a test can pin
+ * the three seeds and catch a draw inserted before them.
  */
 export function deriveStreams(rng: Rng): {
   harmonyRng: Rng;
@@ -74,25 +56,11 @@ export function deriveStreams(rng: Rng): {
 }
 
 /**
- * Generate one, deterministically.
+ * Generate one, deterministically, each layer drawing from its own stream.
  *
- * Each layer draws from its own stream, seeded from the caller's. Without
- * that, adding a draw in harmony silently re-rolls every rhythm in the
- * app — the hazard `deriveRng` was invented for in the original plan and
- * which this does by hand, there being no such helper.
- *
- * **The three derivations are the first three statements, and nothing may
- * draw from `rng` before them.** A draw inserted above — an option that
- * wants a number, a shuffle, anything — shifts all three derived seeds at
- * once and replaces every passage the app has ever produced from every
- * seed. That is the one break no determinism guard here catches: the
- * import test looks for `Math.random`, clock reads and `Set` iteration,
- * and the seed tests check that a seed reproduces within a run and that
- * the layers vary with it. All of those stay green while the mapping from
- * seed to music is swapped wholesale, which breaks 0002's promise — an
- * exercise reported by its seed stops reproducing — without touching its
- * letter. Draw inside a layer's own stream instead; that is what they are
- * for.
+ * Nothing may draw from `rng` before `deriveStreams`: it would silently remap
+ * every seed to different music, breaking ADR 0002's reproducibility. Draw
+ * inside a layer's own stream instead.
  */
 export function generatePassage(rng: Rng, options: PassageOptions): Passage {
   const { harmonyRng, motifRng, melodyRng } = deriveStreams(rng);
@@ -128,17 +96,8 @@ export function generatePassage(rng: Rng, options: PassageOptions): Passage {
 }
 
 /**
- * The attacks a melody has to fill.
- *
- * A rest is not a slot and neither is a note tied from the one before it:
- * both are written events and neither is a new sound, so a line with a
- * note for each would have more notes than the rhythm has attacks. That
- * is the off-by-one this join exists to get right in one place rather
- * than in each caller.
- *
- * Takes the bars rather than the whole plan because that is all it reads,
- * and a test with bars and no form should not have to invent a form to
- * ask what the attacks are.
+ * The attacks a melody has to fill. Rests and tied notes are not new sounds,
+ * so they are not slots.
  */
 export function slotsOf(bars: readonly RhythmBar[]): MelodySlot[] {
   return bars

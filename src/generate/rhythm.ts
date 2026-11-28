@@ -8,14 +8,9 @@ import {
 } from './cells';
 
 /**
- * Rhythm generation.
- *
- * A bar is filled beat by beat from the cell library, left to right, with
- * backtracking when a choice leaves no legal continuation. The rules below are
- * what separate a bar that scans from a legal sequence of durations: without
- * them the generator writes syncopations with nothing to syncopate against and
- * tuplets stacked on tuplets, which are correct arithmetic and unreadable
- * music.
+ * Rhythm generation: a bar is filled beat by beat from the cell library, with
+ * backtracking on a dead end. The rules in `isAllowed` keep the bar readable,
+ * not merely arithmetically correct.
  */
 
 export interface RhythmEvent {
@@ -38,19 +33,7 @@ export interface RhythmBar {
   startTick: number;
   ticks: number;
   events: RhythmEvent[];
-  /**
-   * The cells this bar was built from, in the order they were placed.
-   *
-   * Carried out of the generator because the cell is what a learner
-   * practises: "the syncopated beat" is a figure you get better at, and
-   * the bar it landed in is not. Without it an attempt can only be
-   * credited to the bar as a whole, which teaches a schedule nothing
-   * about which figure went wrong.
-   *
-   * `events` cannot recover it. Two sixteenths and an eighth look the
-   * same whether they came from one cell or two, and a tie across a
-   * beat erases the boundary entirely.
-   */
+  /** The cells this bar was built from, in order; the unit a learner is credited on. `events` cannot recover them. */
   cellIds: string[];
 }
 
@@ -59,33 +42,15 @@ export interface RhythmOptions {
   bars: number;
   allowRests?: boolean;
   allowTuplets?: boolean;
-  /**
-   * How many syncopated cells one bar may carry. Zero bars them.
-   *
-   * A number because that is what it always was: a `grade` chose between
-   * 0, 1 and 3 through a `syncopationBudget` table, so the dial was
-   * spelling a quantity it could have simply named. Asking for two was
-   * impossible, and asking for one meant also asking for everything else
-   * grade 7 turned on.
-   */
+  /** How many syncopated cells one bar may carry. Zero bars them. */
   syncopationsPerBar?: number;
-  /**
-   * Whether two tuplets may run back to back.
-   *
-   * Its own option rather than a consequence, because two tuplets
-   * running is a texture rather than a figure and whether you want it is
-   * a question about what you are practising, not about how far along
-   * you are.
-   */
+  /** Whether two tuplets may run back to back. */
   allowAdjacentTuplets?: boolean;
 }
 
 /**
- * Which cell kind a beat of this length is written for.
- *
- * A beat is simple or compound by its own length, not by the meter's name,
- * which is what lets 7/8 as 2+2+3 take simple cells for its two-eighth beats
- * and compound cells for its three-eighth one.
+ * Which cell kind a beat of this length is written for, judged by the beat's
+ * own length so 7/8 as 2+2+3 mixes simple and compound cells.
  */
 export function kindForBeat(beatTicks: number): RhythmCell['kind'] | null {
   const isPowerOfTwo = (x: number) => x > 0 && Number.isInteger(Math.log2(x));
@@ -106,8 +71,7 @@ function isAllowed(
   if (cell.tags.includes('rest') && options.allowRests === false) return false;
   if (tupletCell && options.allowTuplets === false) return false;
 
-  // The downbeat has to be articulated before anything pushes against it. A
-  // bar that opens off the beat reads as a mistake, not as syncopation.
+  // A bar that opens off the beat reads as a mistake, not as syncopation.
   if (syncopated && beat === 0) return false;
 
   if (syncopated) {
@@ -120,10 +84,7 @@ function isAllowed(
     if (previous?.cell.tags.includes('tuplet')) return false;
   }
 
-  // A bar of nothing but rests is not an exercise. Only the cell that would
-  // complete such a bar is refused, so rests remain free everywhere else and
-  // the search does not have to backtrack out of a silent bar it already
-  // committed to.
+  // No all-rest bar. Only the completing cell is refused, so the search need not backtrack.
   const silent = (c: RhythmCell) => c.events.every((e) => e.rest);
   if (silent(cell) && beat + cell.beats >= totalBeats && !chosen.some((p) => !silent(p.cell))) {
     return false;
@@ -131,24 +92,11 @@ function isAllowed(
   return true;
 }
 
-/**
- * Every admissible cell is as likely as every other.
- *
- * There was a weighting here that favoured "the newest material at a
- * grade" — cells whose own grade equalled the one asked for got three
- * times the weight, tapering below. It was a reasonable thing to want
- * out of a dial and it cannot survive the dial: with the library
- * selected by what it *is* rather than by a tier, there is no "newest"
- * to favour, and inventing one would be the ordering coming back under
- * another name. A user who wants fewer even quarters unticks them.
- */
 
 /**
+/**
  * Choose cells filling one bar, beat by beat, backtracking on a dead end.
- *
- * Returns null when the bar cannot be filled at all, which happens when the
- * constraints exclude everything — no cells of the kind this meter's beats
- * need, for instance. The caller reports that rather than looping.
+ * Returns null when the constraints exclude everything.
  */
 export function chooseCells(rng: Rng, options: RhythmOptions): Placement[] | null {
   const ts = options.timeSignature;
@@ -162,8 +110,7 @@ export function chooseCells(rng: Rng, options: RhythmOptions): Placement[] | nul
     const candidates = kind === null ? [] : cellsOfKind(kind).filter((cell) => {
       if (banned.has(cell.id)) return false;
       if (beat + cell.beats > ts.beatStarts.length) return false;
-      // A two-beat cell needs the next beat to be the same length, which is
-      // not true across the join of an irregular meter.
+      // A two-beat cell needs an equal following beat, which irregular metres may lack.
       if (cell.beats === 2 && ts.beatDurations[beat + 1] !== ts.beatDurations[beat]) return false;
       return isAllowed(cell, beat, chosen, options, ts.beatStarts.length);
     });
@@ -180,6 +127,7 @@ export function chooseCells(rng: Rng, options: RhythmOptions): Placement[] | nul
     }
 
     excluded[chosen.length] = banned;
+    // Every admissible cell is equally likely.
     const cell = weightedPick(rng, candidates.map((value) => ({
       value, weight: 1,
     })));
@@ -191,18 +139,7 @@ export function chooseCells(rng: Rng, options: RhythmOptions): Placement[] | nul
 
 /**
  * Turn chosen cells into events with absolute ticks, values and beams.
- *
- * `nextId` is passed in rather than held in a module-level counter.
- * It was one — `let nextTupletId = 1` beside this function, incremented
- * and never reset — so the same seed produced the same rhythm with
- * *different* tuplet ids on a second call, and a progression reported by
- * its seed did not reproduce. The determinism test could not see it
- * because the settings it used never reached a tuplet; widening that
- * sweep is what surfaced it.
- *
- * Ids are per-generation and start at 1, so the identity of a tuplet is
- * a fact about the rhythm it is in rather than about how many rhythms
- * the process happened to make first.
+ * `nextId` is passed in, not module state, so a seed always yields the same tuplet ids.
  */
 function layOut(
   placements: Placement[], ts: TimeSignature, barStart: number, nextId: () => number,
@@ -234,11 +171,8 @@ function layOut(
 }
 
 /**
- * Beam runs of short notes that share a beam span.
- *
- * Cells are beat-aligned by construction, so this never has to decide where a
- * beam *should* break — the meter's own spans already say. A rest, or anything
- * a quarter or longer, ends the run.
+ * Beam runs of short notes that share a beam span. A rest, or anything a
+ * quarter or longer, ends the run.
  */
 function addBeams(events: RhythmEvent[], ts: TimeSignature, barStart: number): RhythmEvent[] {
   const beamable = (e: RhythmEvent) => !e.isRest && e.durationTicks < ts.beatDurations[0]
@@ -285,16 +219,8 @@ export function generateRhythm(rng: Rng, options: RhythmOptions): RhythmBar[] {
 }
 
 /**
- * Re-lay a known list of cells as a bar at a given position.
- *
- * The motif layer's one need from here, and the reason it is a function
- * rather than the caller copying a bar: an event carries an absolute tick,
- * a tuplet id and a beam group, all of which are properties of *where the
- * bar is*. A restatement in bar 4 that cloned bar 1's events would carry
- * bar 1's ticks, and the two would collide in the same score.
- *
- * Throws on a cell id the catalogue does not have, rather than skipping it
- * and producing a bar that does not fill its meter.
+ * Re-lay a known list of cells as a bar at a given position, so ticks, tuplet
+ * ids and beams belong to the new position. Throws on an unknown cell id.
  */
 export function barFromCells(
   cellIds: readonly string[], ts: TimeSignature, index: number,

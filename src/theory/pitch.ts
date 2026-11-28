@@ -1,11 +1,7 @@
-/**
- * Spelled pitch representation.
- *
- * A pitch is stored as (letter, alter, octave) rather than as a bare MIDI
- * number because notation and theory both care about spelling: G# and Ab are
- * the same key on a piano but different notes on a staff, and the difference
- * decides whether an interval is an augmented fifth or a minor sixth.
- */
+/*
+  Spelled pitches as (letter, alter, octave) rather than MIDI numbers, because
+  G♯ and A♭ are different notes on a staff and different intervals in theory.
+*/
 
 /** C=0, D=1, E=2, F=3, G=4, A=5, B=6 */
 export type Letter = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -62,12 +58,7 @@ export function pitchClass(p: Pitch): number {
   return ((midiOf(p) % 12) + 12) % 12;
 }
 
-/**
- * Spelling runs past the double accidental more often than it looks: a Cb
- * diminished seventh has a Bbbb in it, and a whole-tone scale on A# has an F###.
- * A fixed table covering -2..+2 returned undefined for those, which reached the
- * user as a note called "Bundefined" and as a VexFlow key of "bundefined/4".
- */
+/** Any number of flats or sharps: real spellings reach triple accidentals (a Cb dim7 has a Bbbb). */
 export function accidentalGlyph(alter: number): string {
   return alter < 0 ? 'b'.repeat(-alter) : '#'.repeat(alter);
 }
@@ -106,17 +97,8 @@ export function respell(d: number, targetMidi: number): Pitch {
 }
 
 /**
- * The nearest spelling of the same sounding pitch that needs no more than
- * `maxAlter` accidentals.
- *
- * Theory produces triple accidentals honestly — a Cb diminished seventh
- * contains a Bbbb — but nobody engraves one, and notation libraries do not
- * draw one. This is the respelling a copyist would make: keep the sound, move
- * the letter, and prefer to stay on the side the original accidental pointed
- * so a flat chord does not suddenly sprout sharps.
- *
- * It belongs to notation rather than to harmony, so callers apply it at the
- * point of drawing and leave the analysis spelled as it really is.
+ * The nearest enharmonic spelling with at most `maxAlter` accidentals, for
+ * drawing only; analysis keeps the true spelling.
  */
 export function simplifySpelling(p: Pitch, maxAlter = 2): Pitch {
   if (Math.abs(p.alter) <= maxAlter) return p;
@@ -128,8 +110,7 @@ export function simplifySpelling(p: Pitch, maxAlter = 2): Pitch {
     if (Math.abs(candidate.alter) > maxAlter) continue;
     if (best === null) { best = candidate; continue; }
     const better = Math.abs(candidate.alter) - Math.abs(best.alter)
-      // Tie-break towards the original accidental's direction: Bbbb becomes
-      // Ab rather than G#, which keeps a flat-spelled chord looking flat.
+      // Tie-break towards the original direction: Bbbb becomes Ab, not G#.
       || (Math.sign(best.alter) === direction ? 1 : 0)
          - (Math.sign(candidate.alter) === direction ? 1 : 0);
     if (better < 0) best = candidate;
@@ -138,15 +119,8 @@ export function simplifySpelling(p: Pitch, maxAlter = 2): Pitch {
 }
 
 /**
- * The inverse of `pitchName`, accidental grammar included.
- *
- * Any number of flats or sharps, because `accidentalGlyph` writes any number:
- * a Cb diminished seventh contains a Bbbb and an applied chord in A# minor a
- * C###. A parser that stopped at the double accidental could not read back
- * what the printer had just written, and only on the rare spellings that are
- * worth round-tripping. Mixed accidentals are still refused — `C#b4` is not a
- * spelling, it is a typo. `x` is accepted as the other way of writing a double
- * sharp.
+ * The inverse of `pitchName`: any number of flats or sharps, or `x` for a
+ * double sharp. Mixed accidentals such as `C#b4` are refused.
  */
 export function parsePitch(s: string): Pitch {
   const m = /^([A-Ga-g])(x|b+|#+)?(-?\d+)$/.exec(s.trim());

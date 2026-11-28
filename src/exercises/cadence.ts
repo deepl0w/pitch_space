@@ -3,24 +3,8 @@ import { schedule } from '../audio/output/schedule';
 import type { Voice } from '../audio/output/synth';
 
 /**
- * Sounding a cadence, once, for the three exercises that establish a key.
- *
- * Key identification, scale-degree identification and chord progressions
- * all open by putting a tonic in the ear, and each had written the same
- * thing: take a flat list of pitches, chunk it back into threes, map to
- * MIDI, hand to `schedule`.
- *
- * **The chunking was the part worth removing.** `establishingCadence`
- * returns `Pitch[][]` — already grouped as chords — and the flat list was
- * that same call with `.flat()` on it. So each caller flattened a
- * structure and then guessed it back, and the guess was the literal `3`.
- * `spellChord` decides how many tones a chord has; a seventh anywhere in
- * that progression would have left all three exercises playing chords that
- * do not exist, built from notes belonging to two different ones.
- *
- * Nothing here is new behaviour. The three timings differed slightly —
- * 0.55/0.5, 0.6/0.55, 1.1/1.0 — and that difference is real, so it stays
- * a parameter rather than being averaged away.
+ * Sounding a cadence for the exercises that establish a key. Takes chords
+ * already grouped, so a seventh chord is never mis-chunked into triads.
  */
 export interface CadenceTiming {
   /** Seconds between the start of one chord and the next. */
@@ -32,12 +16,7 @@ export interface CadenceTiming {
 /** What a key-establishing cadence sounds like before the question. */
 export const ESTABLISHING: CadenceTiming = { eventGap: 0.55, hold: 0.5 };
 
-/**
- * Voices for a sequence of chords, in order.
- *
- * `rollGap` is zero throughout: these are block chords, and spreading them
- * would make the cadence an arpeggio and a different question.
- */
+/** Voices for a sequence of block chords, in order. */
 export function chordVoices(
   chords: readonly (readonly Pitch[])[], timing: CadenceTiming,
 ): Voice[] {

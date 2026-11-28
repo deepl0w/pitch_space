@@ -1,18 +1,7 @@
 /**
- * A sampled instrument, once its pack has arrived.
- *
- * The browser half of `pack.ts`: fetching, decoding and sounding. Everything
- * decidable without a browser lives there, so what is left here is the part
- * that genuinely needs an `AudioContext` — which is also the part the suite
- * cannot reach, and the reason there is as little of it as possible.
- *
- * **Nothing in this file is on the path to a first note.** ADR 0046 settles
- * that synthesis is precached and guarantees an instrument always sounds; a
- * pack is fetched on use, and until it arrives the synthesised voice plays.
- * So every failure here — no network, a refused fetch, audio the browser
- * cannot decode — has the same consequence, which is that the synthesised
- * voice goes on playing and the reader is not told about a download they did
- * not ask for.
+ * A sampled instrument, once its pack has arrived: the browser half of
+ * `pack.ts`. Never on the path to a first note (ADR 0046): any failure here
+ * just leaves the synthesised voice playing.
  */
 import { checkManifest, nearestRecorded, parsePack, playbackRate } from './pack';
 import type { PackHeader, PackManifest } from './pack';
@@ -29,38 +18,18 @@ export function hasPack(id: string): boolean {
 /** Where a built pack is served from, matching `tools/build-instrument-pack.mjs`. */
 const PACK_PATH = 'packs';
 
-/**
- * A decoded pack: the recordings, and the level they were measured at.
- *
- * Keyed by the MIDI number actually recorded. The nearest-note search is in
- * `pack.ts` and works off the manifest, so this map is only ever read by a
- * key that search returned.
- */
+/** A decoded pack, keyed by the MIDI number actually recorded. */
 export interface SampleBank {
   readonly manifest: PackManifest;
   readonly buffers: ReadonlyMap<number, AudioBuffer>;
 }
 
 /**
- * Fetch and decode a pack.
- *
- * Decoding every note up front rather than on demand. The alternative is a
- * first note that is silent or late while its own slice decodes, which is
- * the defect the fallback exists to avoid, reintroduced one layer down — and
- * sixteen short notes is a few hundred milliseconds of work on a phone,
- * happening behind a voice that is already sounding.
- *
- * `decodeAudioData` detaches the buffer it is given, so each slice is copied
- * out first; passing views into one array would leave every later note
- * decoding from a detached buffer.
+ * Fetch and decode a pack. Every note is decoded up front so no first note is
+ * late. Each slice is copied because `decodeAudioData` detaches its buffer.
  */
 export async function loadPack(id: string, context: AudioContext): Promise<SampleBank> {
-  /*
-    The index is imported, not fetched. It ships in the bundle because the
-    settings screen has to be able to list and credit what is on offer
-    before anything has been downloaded and while offline — which is also
-    why it is the one part of this feature that is committed.
-  */
+  // Imported, not fetched, so settings can list and credit packs while offline.
   const entry = PACKS.find((e) => e.id === id);
   if (!entry) throw new Error(`no pack for ${id}`);
 
@@ -78,14 +47,8 @@ export async function loadPack(id: string, context: AudioContext): Promise<Sampl
 }
 
 /**
- * Sound one note from a bank, and hand back the source so it can be cut.
- *
- * The envelope is a release rather than the synthesised voice's full
- * attack-decay-sustain shape, because a recording already has its own attack
- * and its own decay — that is the whole reason for having one. What it does
- * not have is an ending at the moment this particular note stops, so the
- * only shaping applied is a short fade at the end, which is what stops a
- * note being cut off with a click.
+ * Sound one note from a bank, and return the source so it can be cut. Only a
+ * short attack and release fade are applied; the recording has its own envelope.
  */
 export function playSampled(
   context: AudioContext,
@@ -107,35 +70,10 @@ export function playSampled(
   source.connect(envelope);
 
   const level = (voice.gain ?? 1) * bank.manifest.trim;
-  /*
-    A few milliseconds of fade-in, to stop the first sample being a step.
-
-    **Not an aesthetic softening — a discontinuity.** A recording that
-    begins at steady-state amplitude jumps from silence to full level in
-    one sample when the gain is set instantly, and that edge is a click.
-    A user reported the electric piano and the organ as sounding "cut
-    from the beginning" and those are exactly the two the measurements
-    single out: over their first 20ms they are already at the level they
-    hold for the next half second (-30.0 against -32.0 dB, and -26.3
-    against -25.7), where strings and flute climb from far below it
-    (-63.1 to -49.5, -37.4 to -32.2). A sustained instrument sampled
-    without its attack has no ramp of its own, so one has to be supplied.
-
-    Four milliseconds: long enough that the step becomes a slope at any
-    sample rate, short enough that a struck piano's transient is still a
-    transient. The percussive packs did not need it and are not harmed by
-    it, which is why it is unconditional rather than per-instrument —
-    a flag here would be a per-pack tuning decision with nothing to
-    measure it against.
-  */
+  // A short fade-in so a recording that starts at full level does not click.
+  // Unconditional, since it does not harm percussive packs.
   const ATTACK = 0.004;
-  /*
-    The note ends when the passage says so or when the recording runs out,
-    whichever comes first. Resampling changes how long a recording lasts —
-    a note shifted down plays slower and therefore longer — so the available
-    length is the buffer's duration divided by the rate, not the buffer's
-    duration.
-  */
+  // Resampling changes a recording's length, so divide its duration by the rate.
   const available = buffer.duration / source.playbackRate.value;
   const ends = at + Math.min(voice.duration, available);
   const FADE = 0.03;

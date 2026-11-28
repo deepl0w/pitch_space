@@ -3,19 +3,8 @@ import type { PromptProps } from '../types';
 import type { KeyExercise, KeyResponse, KeySettings } from './keys';
 
 /**
- * A signature on a staff, and a row of key names. Nothing sounds.
- *
- * This prompt had an ear branch: a I–IV–V–I cadence, then "which key?".
- * It was added because the exercise declared a listening presentation and
- * played nothing — a real bug, found by the user role, and fixed by
- * making the cadence audible. That fix was correct and the exercise it
- * fixed should not have existed. Naming a key from a cadence with no
- * reference pitch is absolute pitch and nothing else, so the mode asked
- * for a faculty most musicians do not have and cannot train. See ADR 0028.
- *
- * What is left is the exercise this screen was always best at, and the
- * one that keeps the registry honest about exercises with nothing to
- * hear.
+ * A signature on a staff, and a row of key names. Nothing sounds: naming a
+ * key by ear needs absolute pitch (ADR 0028).
  */
 export function KeyPrompt({
   exercise, result, onRespond, moveOn,

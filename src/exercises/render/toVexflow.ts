@@ -6,18 +6,11 @@ import { type Key, vexKeySignature } from '../../theory/key';
 import { type NoteValue, type TimeSignature, ticksOf } from '../../theory/meter';
 
 /**
- * The only file in the project that imports the notation library (ADR 0003).
+ * The only file in the project that imports the notation library (ADR 0003);
+ * a test enforces that.
  *
- * Everything above it speaks in spelled pitches and integer ticks; everything
- * below is VexFlow's imperative drawing API. Keeping the boundary at one file
- * is what lets the engine be tested without a DOM and the library be replaced
- * without touching the engine — and a second importer is how that quietly
- * stops being true, so a test watches for one.
- *
- * `vexflow/bravura` rather than `vexflow`: the default entry carries every
- * font and measures about 690 kB gzipped, against roughly 91 kB for the core
- * plus a single font. The core entry alone would need the font loaded
- * asynchronously before the first draw, which buys nothing here.
+ * `vexflow/bravura` rather than `vexflow`, because the default entry bundles
+ * every font, and the bare core would need the font loaded asynchronously.
  */
 
 export type Clef = 'treble' | 'bass' | 'alto' | 'tenor';
@@ -29,11 +22,7 @@ export interface ScoreNote {
   value: NoteValue;
   /** Drawn in colour, for marking a performance against the score. */
   colour?: string;
-  /**
-   * Shared by the members of one tuplet bracket, with the ratio it is written
-   * at. Without this a triplet is drawn as three plain eighths and the bar
-   * looks over-full — the notes are right and the notation is a lie.
-   */
+  /** Shared by the members of one tuplet bracket, with the ratio it is written at. */
   tuplet?: { id: number; count: number; inTheTimeOf: number };
 }
 
@@ -43,14 +32,8 @@ export interface ScoreSpec {
   key?: Key;
   timeSignature?: TimeSignature;
   /**
-   * Where barlines fall, in ticks. Supplied by `timeSignature` when there
-   * is one.
-   *
-   * Separate because printing a meter and grouping into bars are two
-   * statements and a caller may want the second without the first: a
-   * chord progression is barred like any other music and does not
-   * conventionally print `4/4` above itself. Giving it a time signature
-   * to get the lines would have put a meter on every chord chart.
+   * Where barlines fall, in ticks; defaults from `timeSignature`. Separate so
+   * a chord chart can have barlines without printing a meter.
    */
   barTicks?: number;
 }
@@ -65,21 +48,15 @@ export interface NotePlacement {
   /** Centre of the notehead, in pixels from the left of the drawn SVG. */
   x: number;
   /**
-   * The note's drawn group, so a caller can light it by class rather than
-   * redraw — re-engraving per animation frame is far too slow, and the SVG
-   * already has a group per note. Absent where the engraver made none.
+   * The note's drawn group, so a caller can light it without re-engraving.
+   * Absent where the engraver made none.
    */
   element?: SVGElement;
 }
 
 /**
- * Where the engraver put things.
- *
- * Returned rather than measured off the SVG afterwards. The alternative is
- * querying the DOM for noteheads and trusting their document order to match
- * the spec, which is the same mistake as recolouring the output from
- * outside: it works until a rest, a tuplet bracket or a beam adds elements
- * that are not notes, and then it is quietly off by one.
+ * Where the engraver put things. Returned rather than read off the SVG, whose
+ * element order drifts from the spec once rests, beams or tuplets appear.
  */
 export interface ScoreLayout {
   /** One per spec note, in spec order, left to right. */
@@ -93,15 +70,8 @@ export interface DrawOptions {
   /** Drawn at this many pixels; defaults to DEFAULT_SCORE_HEIGHT. */
   height?: number;
   /**
-   * Ink colour, as a CSS colour string.
-   *
-   * Passed into VexFlow rather than applied to its output with CSS. The
-   * output cannot be recoloured reliably from outside: a staff line is a
-   * zero-area path that is stroked and carries no `stroke` attribute, so an
-   * attribute selector misses it and it keeps the default black, while a
-   * `fill` rule broad enough to catch the glyphs also overrides the
-   * `fill="none"` those same paths rely on. The result is some marks
-   * recoloured and some not.
+   * Ink colour, as a CSS colour string. Passed into VexFlow because its SVG
+   * cannot be recoloured reliably with CSS afterwards.
    */
   colour?: string;
 }
@@ -110,20 +80,14 @@ const BASE_TO_VEX: Record<NoteValue['base'], string> = {
   w: 'w', h: 'h', q: 'q', '8': '8', '16': '16', '32': '32', '64': '64',
 };
 
-/**
- * A rest needs a staff position or VexFlow puts it in the wrong place. These
- * are the conventional ones — middle of the staff for each clef.
- */
+/** A rest needs a staff position; the conventional middle of each clef. */
 const REST_KEY: Record<Clef, string> = {
   treble: 'b/4', bass: 'd/3', alto: 'c/4', tenor: 'a/3',
 };
 
 /**
- * VexFlow's key parser accepts at most a double accidental — `bbb/4` is a
- * B double-flat and `bbbb/4` is rejected outright — so a pitch spelled past
- * that is respelled before it reaches the staff. The analysis keeps the true
- * spelling; only the engraving is simplified, which is what a copyist does
- * with the same chord.
+ * VexFlow accepts at most a double accidental, so anything beyond is
+ * respelled for engraving only.
  */
 function engravable(pitch: Pitch): string {
   return vexKey(simplifySpelling(pitch));
@@ -137,14 +101,11 @@ function toStaveNote(note: ScoreNote, clef: Clef, ink: string): StaveNote {
     clef,
   });
   for (let i = 0; i < note.value.dots; i++) Dot.buildAndAttach([staveNote], { all: true });
-  // A note's own colour wins, so marking a performance against the score
-  // works the same way the default ink does.
+  // A note's own colour wins over the default ink.
   const colour = note.colour ?? ink;
   staveNote.setStyle({ fillStyle: colour, strokeStyle: colour });
-  // A ledger line is styled separately from the note it belongs to and keeps
-  // VexFlow's own grey otherwise. Middle C in the treble clef is the commonest
-  // ledger-line note there is, and against a dark background that grey is
-  // nearly invisible. Merged rather than replaced so the line width survives.
+  // Ledger lines are styled separately and otherwise keep VexFlow's grey,
+  // nearly invisible on a dark background. Merged so the line width survives.
   staveNote.setLedgerLineStyle({
     ...staveNote.getLedgerLineStyle(),
     fillStyle: colour,
@@ -158,16 +119,7 @@ function totalTicks(notes: readonly ScoreNote[]): number {
   return notes.reduce((sum, n) => sum + ticksOf(n.value), 0);
 }
 
-/**
- * Draw a single stave into `container`, replacing whatever was there.
- *
- * The caller decides the height. An earlier version claimed to return the
- * height actually used, and returned the height it had been handed — which is
- * the caller's guess echoed back, and worse than no answer because it reads
- * like a measurement. Reporting a real one needs the laid-out bounding box,
- * and will matter when a score breaks across systems rather than sitting on
- * one stave; until then there is nothing to report.
- */
+/** Draw a single stave into `container`, replacing whatever was there. The caller decides the height. */
 export function drawScore(
   container: HTMLDivElement, spec: ScoreSpec, options: DrawOptions,
 ): ScoreLayout {
@@ -190,10 +142,7 @@ export function drawScore(
   }
   stave.setContext(context).draw();
 
-  // A stave with a signature and nothing on it is a legitimate thing to
-  // draw — it is the whole question a key-signature exercise asks — so an
-  // empty note list gets the clef, the signature and the barlines rather than
-  // an early return and a blank box.
+  // An empty stave with a signature is a valid key-signature question.
   const staveGeometry = {
     x: stave.getX(),
     top: stave.getYForLine(0),
@@ -205,32 +154,15 @@ export function drawScore(
 
   const staveNotes = spec.notes.map((n) => toStaveNote(n, spec.clef, ink));
 
-  // VexFlow is told how many beats it is holding rather than being allowed to
-  // infer it, so a deliberately partial bar — a scale, an interval pair — draws
-  // instead of being rejected as the wrong length.
+  // Told its beat count, so a deliberately partial bar is not rejected.
   const voice = new Voice({
     numBeats: totalTicks(spec.notes),
     beatValue: ticksOf({ base: 'q', dots: 0 }) * 4,
   }).setStrict(false);
   /*
-    Barlines, where the spec says how long a bar is.
-
-    A progression's chords were drawn as an unbroken row of whole
-    notes, so four bars of harmony read as four chords floating on one
-    stave with nothing to say where a bar ended — and a bar holding two
-    chords looked exactly like two bars holding one each. The user asked
-    for the lines; the information was already here in `timeSignature`
-    and nothing drew it.
-
-    Inserted as tickables between the notes rather than by splitting
-    into several staves: one stave is what every caller expects back,
-    and `NotePlacement` indices are read by the cursor and the per-note
-    marking, so the notes must stay a single countable sequence.
-    `BarNote` takes no time, which is why the voice's beat count below
-    is unaffected.
-
-    Only between bars, never before the first note or after the last:
-    the stave draws its own ends.
+    Barlines as zero-length `BarNote` tickables on one stave, so
+    `NotePlacement` indices stay a single sequence. Only between bars: the
+    stave draws its own ends.
   */
   const tickables: Array<StaveNote | BarNote> = [];
   const barTicks = spec.barTicks ?? spec.timeSignature?.barTicks;
@@ -244,12 +176,10 @@ export function drawScore(
   });
   voice.addTickables(tickables);
 
-  // Accidentals come from the key signature, so a note already carried by the
-  // signature is not marked again and a departure from it is.
+  // Accidentals relative to the key signature.
   Accidental.applyAccidentals([voice], spec.key ? vexKeySignature(spec.key) : 'C');
 
-  // Tuplets are built before formatting, because the bracket participates in
-  // the layout rather than being drawn over it afterwards.
+  // Tuplets before formatting, because the bracket takes part in layout.
   const tuplets: Tuplet[] = [];
   const groups = new Map<number, StaveNote[]>();
   spec.notes.forEach((note, i) => {
@@ -278,8 +208,7 @@ export function drawScore(
     tuplet.setContext(context).draw();
   }
 
-  // Read after drawing, because formatting is what decides these and it has
-  // only just run.
+  // Read after formatting, which decides these.
   return {
     notes: staveNotes.map((note, index) => {
       const element = note.getSVGElement();

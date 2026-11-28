@@ -1,15 +1,7 @@
 /**
- * Enough WAV to read a recording into samples.
- *
- * Not a general decoder and not trying to be. What the test tier needs is
- * to turn a committed or fetched `.wav` into the mono `Float32Array` the
- * capture seam speaks, and the formats that reach us are the ones a
- * recording corpus ships: PCM, 16- or 24-bit, or 32-bit float.
- *
- * It refuses loudly rather than guessing. A decoder that returns silence
- * for a format it does not know turns "this file is compressed" into "the
- * detector found nothing", and the second is a much more expensive thing
- * to debug.
+ * Enough WAV to read a recording into mono samples for the test tier: PCM
+ * at 8, 16, 24 or 32 bits, or 32-bit float. Refuses loudly rather than
+ * returning silence for a format it does not know.
  */
 
 export interface DecodedAudio {
@@ -42,10 +34,7 @@ export function decodeWav(buffer: ArrayBuffer): DecodedAudio {
   let dataAt = -1;
   let dataLength = 0;
 
-  // Walk the chunks rather than assuming `fmt ` then `data`: real files
-  // carry LIST, fact and cue chunks between them, and a reader that
-  // assumes the layout works on the file it was written against and no
-  // other.
+  // Walk the chunks: real files carry LIST, fact and cue chunks in between.
   let at = 12;
   while (at + 8 <= buffer.byteLength) {
     const id = ascii(at);
@@ -56,8 +45,7 @@ export function decodeWav(buffer: ArrayBuffer): DecodedAudio {
       channels = view.getUint16(body + 2, true);
       sampleRate = view.getUint32(body + 4, true);
       bits = view.getUint16(body + 14, true);
-      // An extensible header states its real format in a GUID whose first
-      // two bytes are the plain tag.
+      // An extensible header's real format tag is the first two bytes of its GUID.
       if (format === FORMAT_EXTENSIBLE && size >= 26) format = view.getUint16(body + 24, true);
     } else if (id === 'data') {
       dataAt = body;
@@ -85,9 +73,7 @@ export function decodeWav(buffer: ArrayBuffer): DecodedAudio {
     for (let c = 0; c < channels; c += 1) {
       sum += sampleAt(view, dataAt + (i * channels + c) * bytes, format, bits);
     }
-    // Averaged rather than taking channel one: a stereo recording of one
-    // instrument often has it panned, and picking a channel would halve
-    // the level for no reason the caller could see.
+    // Averaged, since a panned instrument would lose level on one channel.
     samples[i] = sum / channels;
   }
 
@@ -98,8 +84,7 @@ export function decodeWav(buffer: ArrayBuffer): DecodedAudio {
 function sampleAt(view: DataView, at: number, format: number, bits: number): number {
   if (format === FORMAT_FLOAT) return view.getFloat32(at, true);
   switch (bits) {
-    // 8-bit PCM is unsigned, alone among the depths — the one special case
-    // in the format that a reader cannot derive from the others.
+    // 8-bit PCM alone is unsigned.
     case 8: return (view.getUint8(at) - 128) / 128;
     case 16: return view.getInt16(at, true) / 32_768;
     case 24: {

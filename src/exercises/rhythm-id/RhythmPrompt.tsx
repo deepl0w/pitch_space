@@ -12,35 +12,15 @@ import {
 /**
  * Tap it back.
  *
- * **Timed against `performance.now()`, started at the moment the taps
- * begin to matter.** The audio clock would be the better reference and
- * is not reachable from here: `AudioOut.play` is deliberately a
- * one-way door, and on a cold context the synth defers scheduling until
- * the hardware is awake, so there is no start time to hand back
- * synchronously. What this does instead is take its zero from the same
- * call that starts the sound and then measure only *differences* — the
- * grader aligns taps against written onsets, so a constant offset
- * between the two clocks moves every tap by the same amount and shows
- * up as lag, which the verdict already reports separately from scatter.
- *
- * That is honest but not free, and it is the reason this prompt does
- * not claim millisecond accuracy: a cold context can start late by more
- * than the tolerance window, so the first attempt of a session can read
- * as uniformly behind. Playing once before tapping warms it, which is
- * what the flow does anyway.
+ * Timed against `performance.now()` from the call that starts the sound,
+ * because the audio clock is not reachable through `AudioOut.play`. Only
+ * differences matter, so a constant offset shows up as lag, which the
+ * verdict reports separately; a cold context can make a first attempt read late.
  */
 
 /**
- * A moment after the last note before the controls come back.
- *
- * Fixed seconds, and deliberately not a fraction of a beat — every
- * other duration in this file is derived from the tempo and this one is
- * not, which the tester rightly asked about. Re-enabling a button is
- * not a musical event: it is the pause that stops a control flickering
- * back to life under the sound still decaying, and that pause is the
- * same length whether the piece was slow or fast. Derived from the
- * tempo it would be 1.5s at the bottom of the range and 0.28s at the
- * top, which is too long to wait and too short to read.
+ * A moment after the last note before the controls come back. Fixed seconds,
+ * not tempo-derived: it is a UI pause, not a musical event.
  */
 const SETTLE = 0.6;
 
@@ -62,12 +42,7 @@ export function RhythmPrompt({
   const written = exercise.onsets[exercise.onsets.length - 1] ?? 0;
   const total = lead + written;
 
-  /*
-    What the clock's zero means, which differs by phase and is the one thing
-    that would put the cursor and the sound in different places. Hearing
-    starts on the first written note; tapping starts a count-in earlier,
-    because that is when its sound starts.
-  */
+  // Hearing starts on the first written note; tapping starts a count-in earlier.
   const offset = phase === 'hearing' ? 0 : lead;
 
   const [layout, setLayout] = useState<ScoreLayout | null>(null);
@@ -87,31 +62,13 @@ export function RhythmPrompt({
     [exercise],
   );
 
-  /*
-    `onLayout` goes into the Score's effect dependencies, so an inline
-    function would redraw the stave on every render — and every tick of the
-    cursor is a render. VexFlow re-engraving sixty times a second is not a
-    thing to find out about later.
-  */
+  // Stable, because it is a Score effect dependency and the cursor re-renders every frame.
   const onLayout = useCallback((next: ScoreLayout) => setLayout(next), []);
 
   const cursorX = layout && elapsed !== null ? cursorAt(elapsed, times, layout) : null;
 
-  /*
-    Hear the rhythm, with the staff showing and the cursor running over it.
-
-    The listening mode this replaced played the rhythm and drew nothing, so
-    you could be wrong about it and never find out what it was. Playing it
-    while the line crosses the notes you are hearing is the opposite trade:
-    the sound and the notation teach each other, and the question is still
-    "can you play this", which the tapping answers.
-
-    Held for the whole thing because the whole thing is what sounds. It
-    used to wait `total` while playing only the count-in, which left the
-    button reading that it was playing for six seconds after the last
-    click; now the wait and the sound are the same span by construction
-    rather than by two numbers agreeing.
-  */
+  // Hear the rhythm with the cursor running over the staff; the wait spans
+  // exactly what sounds.
   function hear() {
     setPhase('hearing');
     audio.play(rhythmVoices(exercise, { countIn: false }));
@@ -127,30 +84,15 @@ export function RhythmPrompt({
     startedAt.current = performance.now();
   }
 
-  /*
-    The cursor is driven from the same `performance.now()` zero as the taps,
-    for the reason in the note at the top of this file: it is the only clock
-    this component can see, and taking the cursor from a second one would
-    put the line and the measurement in different times. A cursor that
-    disagrees with the grade is worse than no cursor.
-  */
+  // The cursor uses the same clock as the taps, so it never disagrees with the grade.
   const running = phase === 'hearing' || phase === 'tapping';
   useEffect(() => {
-    // Clearing when playback stops, for the same reason as below: the
-    // cursor is a view of a clock that is no longer running, and there is
-    // no render-time value for "nothing is playing" that the phase does
-    // not already carry.
     // oxlint-disable-next-line react/set-state-in-effect
     if (!running) { setElapsed(null); return; }
     let frame = 0;
     const step = () => {
       if (startedAt.current === null) return;
-      /*
-        The clock is the external system this effect synchronises with,
-        which is the case the rule exempts: the value is not derivable
-        during render — it is what time it is — and nothing but a frame
-        callback can produce it. A render per frame is the intent.
-      */
+      // The clock is an external system; a render per frame is the intent.
       // oxlint-disable-next-line react/set-state-in-effect
       setElapsed((performance.now() - startedAt.current) / 1000 - offset);
       frame = requestAnimationFrame(step);
@@ -160,14 +102,8 @@ export function RhythmPrompt({
   }, [running, offset]);
 
   /*
-    The written notes, marked by how they were played, once there is a
-    verdict. `ScoreNote.colour` has been in the renderer since it was
-    written and nothing had ever set it.
-
-    Keyed through `onsetCells`, which is how the grader credits a figure:
-    an attack belongs to a cell, the cell gets one verdict, and every
-    attack of that cell takes the cell's colour. Colouring per attack
-    instead would claim a precision the grading does not have.
+    The written notes coloured by verdict, per `onsetCells`: every attack of a
+    cell takes the cell's one verdict, as the grader credits it.
   */
   const markedScore = useMemo(() => {
     const base = scores?.questionScore ?? scores?.answerScore ?? null;
@@ -189,37 +125,12 @@ export function RhythmPrompt({
     };
   }, [scores, result, exercise]);
 
-  /*
-    The note sounding right now, lit while the rhythm plays.
-
-    The cursor says where in the bar you are; this says which written note
-    the sound you just heard belongs to, which is the join between the two
-    the exercise exists to teach. One note at a time and only while
-    playing — a trail of lit notes would be a second, slower cursor saying
-    the same thing less precisely.
-
-    Not applied once there is a verdict: the marking is the more important
-    thing to be looking at by then, and two colour schemes on one stave is
-    a stave saying nothing.
-  */
+  // The note sounding now, lit while hearing and not once there is a verdict.
   const sounding = useMemo(() => {
     if (!markedScore || result || phase !== 'hearing' || elapsed === null) return markedScore;
     if (elapsed < 0) return markedScore;
     const events = exercise.bars.flatMap((b) => b.events);
-    /*
-      Lit for its own written length and no longer.
-
-      This used to light the last note that had started, which meant a note
-      followed by a rest stayed lit through the silence — the user role saw
-      one burn for 2.3 seconds across a barline and reasonably read it as
-      the playback having stalled. A quarter note that looks like a dotted
-      half is the exercise teaching the wrong thing with its own feedback.
-
-      A rest lights nothing, because lighting it would say the silence was
-      a note. During one, nothing is lit and the cursor alone carries the
-      time, which is what a rest looks like: the music moving on with
-      nothing sounding.
-    */
+    // Lit for its own written length only; a rest lights nothing.
     const lit = events.findIndex(
       (e, i) => !e.isRest && times[i] <= elapsed && elapsed < ends[i],
     );
@@ -234,9 +145,7 @@ export function RhythmPrompt({
 
   const tap = useCallback(() => {
     if (startedAt.current === null) return;
-    // Measured from the first written beat, which is where `onsets` is
-    // measured from too — the count-in is lead-in and not part of the
-    // answer.
+    // Measured from the first written beat, like `onsets`.
     const at = (performance.now() - startedAt.current) / 1000 - lead;
     setTaps((previous) => [...previous, at]);
   }, [lead]);
@@ -245,8 +154,7 @@ export function RhythmPrompt({
     if (phase !== 'tapping') return;
     const onKey = (e: KeyboardEvent) => {
       if (!TAP_KEYS.has(e.key)) return;
-      // Space scrolls the page and Enter re-presses the focused button;
-      // both would make the control fight the thing it is driving.
+      // Stop Space scrolling and Enter re-pressing the focused button.
       e.preventDefault();
       if (!e.repeat) tap();
     };
@@ -254,13 +162,10 @@ export function RhythmPrompt({
     return () => window.removeEventListener('keydown', onKey);
   }, [phase, tap]);
 
-  // The window closes a beat after the last written note, so a user who
-  // stops tapping does not have to say that they have.
+  // The window closes a beat and a half after the last note; `total` already
+  // includes the count-in.
   useEffect(() => {
     if (phase !== 'tapping') return;
-    // `total` already includes the count-in; adding `lead` again held the
-    // window open for a second count-in's worth of silence after the last
-    // note, which reads as the app having stopped responding.
     const ms = (total + beatSeconds(exercise.tempo) * 1.5) * 1000;
     const timer = window.setTimeout(() => {
       setPhase('done');
@@ -285,24 +190,7 @@ export function RhythmPrompt({
       )}
 
       <div className="actions">
-        {/*
-          Something on screen names what is happening at every instant
-          the controls are disabled. Not both buttons — the tester
-          wrote a case from the sentence that used to be here, "both
-          buttons say what they are doing", and it failed at once:
-          while the rhythm sounds the hear button reads "Playing…" and
-          the answer button sits disabled still reading "Tap it back".
-          That is the right behaviour and the sentence was the wrong
-          claim. One control speaking is legible; two saying it is
-          noise.
-
-          They are disabled while the rhythm is sounding — you cannot
-          usefully tap over the thing you are copying — and a disabled
-          button with its ordinary label and nothing beside it is
-          indistinguishable from a broken one, which is what this
-          looked like for the nine
-          seconds a two-bar question takes at 84bpm.
-        */}
+        {/* While the controls are disabled, the active one names what is happening. */}
         <button type="button" onClick={hear} disabled={phase !== 'ready' || answered}>
           {phase === 'hearing' ? 'Playing…' : 'Hear it'}
         </button>

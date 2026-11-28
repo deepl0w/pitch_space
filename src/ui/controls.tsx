@@ -4,15 +4,8 @@ import { useId, type ReactNode } from 'react';
 /**
  * A labelled control, or a labelled group of them.
  *
- * `<label>` names exactly one control, and a `<button>` is labelable — so a
- * label wrapping a row of chips named the first chip, and clicking the
- * caption "Intervals" silently toggled the unison. Which is worse than it
- * sounds: nothing on screen says the caption is clickable, so the setting
- * changes and the user has no reason to look at the chips.
- *
- * A group therefore gets `role="group"` and `aria-labelledby` instead. It
- * reads the same to a screen reader, names all of them rather than one, and
- * the caption stops being a control.
+ * A group gets `role="group"` and `aria-labelledby` rather than a `<label>`,
+ * which would name only the first chip and make the caption toggle it.
  */
 export function Field({ label, children, group = false }: {
   label: string;
@@ -38,24 +31,9 @@ export function Field({ label, children, group = false }: {
 }
 
 /**
- * An on-off setting, as a chip you press.
- *
- * The same control the multi-select is made of, because it is the same
- * decision: this thing is in play, or it is not. A panel where styles
- * are bubbles and sevenths is a checkbox is telling the user those are
- * two kinds of choice when they are one.
- *
- * It was a checkbox twice over, and both arrangements were wrong for the
- * same underlying reason — a {@link Field} stacks a caption above its
- * control and stretches to a column, which suits a select and nothing
- * else. First it put an uppercase caption above a lone box and let the
- * two drift into separate rows, so the progression panel read as a
- * scatter of unlabelled boxes. Then, sized to its content, it flowed up
- * beside whatever chip row came before it and read as one more chip —
- * which it may as well be.
- *
- * Keeps the `field` class, because that is what the panel's layout and
- * its contract test both count.
+ * An on-off setting, as a chip you press: the same decision as a
+ * multi-select option, so the same control. Keeps the `field` class, which
+ * the panel layout and its contract test both count.
  */
 export function Toggle({ label, checked, onChange }: {
   label: string;
@@ -75,19 +53,8 @@ export function Toggle({ label, checked, onChange }: {
 }
 
 /**
- * A single choice, laid out like the multi-select rather than folded into
- * a dropdown.
- *
- * Same argument as `Chips`, applied one field over: the options are the
- * thing being chosen between and a closed `select` shows one of them.
- * These lists are short — two modes, four clefs, three directions — so
- * there is nothing a dropdown was buying except a second visual grammar
- * in the same panel for the same kind of decision.
- *
- * A radio group rather than a row of toggles, and marked as one: exactly
- * one is always on, so `aria-checked` and `role="radio"` say what
- * `aria-pressed` would not. Clicking the one already chosen does
- * nothing — there is no state where none is selected.
+ * A single choice, laid out like the multi-select rather than as a dropdown,
+ * since the lists are short. A radio group: exactly one is always on.
  */
 export function OneOf({ options, chosen, onChange }: {
   options: readonly SettingOption[];
@@ -116,13 +83,8 @@ export function OneOf({ options, chosen, onChange }: {
 }
 
 /**
- * A continuous value, dragged rather than chosen.
- *
- * Reports as it moves: `onChange` fires on every input event, so what the
- * reader hears while dragging is what they are setting. That is the whole
- * point of a slider over a row of chips for something audible — the ear
- * is the instrument, and a value that only applied on release would make
- * it useless for the one thing it is for.
+ * A continuous value, dragged rather than chosen. `onChange` fires on every
+ * input event, so what is heard while dragging is what is being set.
  */
 export function Slider({ label, value, onChange, format }: {
   label: string;
@@ -197,22 +159,9 @@ export function Actions({ children }: { children: ReactNode }) {
   return <div className="actions">{children}</div>;
 }
 
-/** Drawn rather than imported: one icon does not earn a dependency. */
 /**
- * A cog.
- *
- * Two earlier attempts, and the second was worse than the first. A single
- * outline tracing the silhouette came out a lumpy blob at twenty pixels,
- * because the teeth were smaller than the stroke joining them and
- * antialiasing filled the gaps. Replacing it with a ring and eight radial
- * strokes drew a **sun**: a cog's teeth are part of its rim, and spokes
- * sticking out of a circle are rays.
-
- * So it is filled rather than stroked, and the teeth are trapezoids on the
- * rim — tooth top, flank, valley floor, repeated eight times — with the
- * centre punched out by `evenodd` rather than drawn over, so it works on
- * any background. Generated rather than hand-written, which is why the
- * numbers are exact.
+ * A cog, drawn rather than imported. Filled, with trapezoid teeth on the rim
+ * and the centre cut out by `evenodd`, so it reads at 20px on any background.
  */
 export function CogIcon() {
   return (

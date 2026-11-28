@@ -564,6 +564,13 @@ reproduce exactly.
   a decision, in an ADR; a comment that also carries it is read twice and
   kept current once.
 
+  **A test case that looks redundant and is not needs a why too, and this
+  is that why, not history.** A test on the sweep guards against — the
+  screen actually passes a value a map test covers only in isolation, say
+  — reads as duplicated coverage without one line saying what it alone
+  catches, and invites deletion for the same reason an undocumented
+  deliberate gap invites filling. Cut once in the sweep and restored.
+
   **"Match that density" was the instruction that grew this**, not a
   separate problem: each comment matched the last rather than a fixed
   standard, and a standard set by the most recent instance has nowhere to

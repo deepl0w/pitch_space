@@ -12,6 +12,7 @@ it ships or is dropped.
   - [The algorithm](#the-algorithm)
   - [How it meets the generator](#how-it-meets-the-generator)
   - [Storage and honesty](#storage-and-honesty)
+  - [Whether a session should mix exercise types](#whether-a-session-should-mix-exercise-types)
 - [Following the music on the staff](#following-the-music-on-the-staff)
   - [How it has to work](#how-it-has-to-work)
   - [What is left, now the reference pages follow](#what-is-left-now-the-reference-pages-follow)
@@ -214,6 +215,47 @@ feature, and it should be honest: no streaks, no manufactured urgency. That has
 since hardened into a decision: 0040 removes completion altogether, so there is
 no finished state to dramatise even if someone wanted to. If
 nothing is due, say so and offer free practice.
+
+### Whether a session should mix exercise types
+
+**This is a question, not a plan, and it is the user's.** It is here because
+the app now has an answer to it that nobody chose.
+
+A practice session is pinned to one exercise type: the screen takes a
+definition from the route and the stored preference, and `nextWish` draws from
+one `ProgressLine`, which is `(exercise, presentation, askable)`. So items
+*within* a type are interleaved — the schedule aims at what is most overdue and
+will not re-ask the item just asked while anything else is due — and exercise
+types are **blocked**, one per sitting, unless the learner navigates away. That
+arrangement was never decided; it fell out of the practice screen being
+per-family, which fell out of the routes.
+
+```bash
+grep -n 'memberOr(family' src/ui/screens/PracticeScreen.tsx
+grep -n 'line: ProgressLine' src/state/wish.ts
+```
+
+**The evidence runs against the blocked half, and it is music-specific.**
+[`2026-10-07-spaced-repetition.md`](research/2026-10-07-spaced-repetition.md)
+records that interleaved practice impedes performance during training and
+improves long-term learning, with sources for music rather than for cards.
+That note said "nothing in this project has decided whether a session draws
+from one line or several, and it is a scheduler question rather than a
+presentational one" — written on 7 October, when there was no scheduler
+calling anything. There is one now, so the question has stopped being
+hypothetical.
+
+**Two things make this worth asking rather than building.** The finding says
+the version that *feels* worse during a session is the one that teaches — the
+same shape as this file's refusal of streaks and manufactured urgency, and the
+kind of thing that gets tuned away by whoever watches a learner look
+frustrated. And mixing types is not a scheduler tweak: a mixed session needs a
+screen that is not one exercise's screen, which is a larger change than the
+schedule choosing differently.
+
+So: left as asked. What a practice session should feel like is what a score
+means by another route, and [0036](adr/0036-one-question-two-windows.md) puts
+that with the user.
 
 ## Following the music on the staff
 

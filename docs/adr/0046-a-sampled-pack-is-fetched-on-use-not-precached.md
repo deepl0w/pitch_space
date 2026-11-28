@@ -335,3 +335,13 @@ has the platform half: registration is deferred to the window's `load` event,
 so the cost is bytes on a first visit rather than a slower start, and Chrome's
 own Workbox guidance independently recommends keeping large assets out of a
 precache — this record's decision, reached from a different argument.
+
+## Note, 28 November 2026 — the drifted comment was fixed
+
+The addendum above reports `vite.config.ts` quoting "1.6 MB" and "roughly
+triple the first load" for the recordings. It no longer says either: the
+comment now points at `du -cb public/packs` and quotes no size, on the
+convention that a tracked document does not chase a figure the next commit
+can change. Recorded because that addendum describes the comment in the
+present tense and a reader checking it would find nothing of the kind — the
+observation was true on its date and the fix is the point of having made it.

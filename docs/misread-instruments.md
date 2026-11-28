@@ -763,7 +763,8 @@ assumed the writer had.
 
 **The remedy stated here first was "read an identifier back from the
 source", and it is incomplete — a fourth instance, found hours later, is
-immune to it.** `synth.ts` cites *ADR 0005 says there is one context*; 0005
+immune to it.** `synth.ts` cited *ADR 0005 says there is one context* — the
+comment was corrected after 0049 and the quotation survives only here; 0005
 is *Seeds are minted outside the core* and contains `AudioContext` zero
 times, and **no record made the one-context claim at all** until
 [0049](adr/0049-one-audiocontext-owned-by-one-module.md). That number was

@@ -162,11 +162,21 @@ not checkable, because there was no artefact to point at.
 So the constructive half is narrower than "verify claims": **write down what
 was considered and rejected, or the decision is indistinguishable from an
 oversight later.** An ADR's rejected alternatives do this by construction.
-`packs.test.ts` does it in a comment — it declines to shell out to
-`git check-ignore` and says why, so a reader three weeks later can tell that
-the absence of git is a decision about not depending on being inside a
-repository, rather than nobody having thought of it. That comment is what
-made a later argument about shallow clones in CI resolvable at all.
+`packs.test.ts` did it in a comment: it declines to shell out to
+`git check-ignore`, and said why — **the cost is the suite depending on being
+inside a repository at all** — so a reader could tell the absence of git was a
+decision rather than nobody having thought of it. That comment is what made a
+later argument about shallow clones in CI resolvable.
+
+**It was cut on 28 November, in the sweep that thinned comments across the
+tree, and the consideration is written out above for that reason.** A record
+praising a comment for preserving an argument, while the argument lived only
+in that comment, was one sweep away from describing something that no longer
+existed — which it then did. The rejection is now here, where this convention
+can be read without the file it points at, and the file is cited as where the
+decision was taken rather than as where it is kept. **A comment is the weakest
+durable home an argument has**, and the demonstration cost nothing only
+because somebody checked the file the week it changed.
 
 The *working* rule that follows — read the code once it is synced rather than
 building on what a message said about it, because a merge gets independent

@@ -84,12 +84,13 @@ describe('the gap between two notes the generator can write', () => {
 
 describe('a generated rhythm played back exactly', () => {
   /** Struck at the written times, cleanly, with nothing else in the signal. */
-  function heard(take: readonly number[]): number[] {
+  function heard(take: readonly number[], minSeparationSeconds?: number): number[] {
     const signal = pluckSequence({
       atSeconds: take, frequencyHz: 220, seed: 7,
       seconds: take[take.length - 1] + 1, sampleRate: RATE, decaySeconds: 0.4,
     });
-    return detectOnsets(signal, { sampleRate: RATE }).onsets.map((o) => o.timeSeconds);
+    return detectOnsets(signal, { sampleRate: RATE, minSeparationSeconds })
+      .onsets.map((o) => o.timeSeconds);
   }
 
   /**
@@ -127,18 +128,31 @@ describe('a generated rhythm played back exactly', () => {
     }
   });
 
-  it.fails('keeps every note at the fastest tempo it offers — known defect', () => {
-    // Known defect, kept failing: at 160 bpm tuplets fall inside the 50 ms merge
-    // window, so a perfect bar is marked as missing notes. Lowering the window
-    // is not the fix, since it also refuses double triggers; the caller knows
-    // the tempo and should pass `minSeparationSeconds`.
-    // Checked to fail by assertion, since `it.fails` accepts any failure.
+  /*
+    A requirement for a played rhythm, not a live defect. Nothing joins the
+    detector to rhythm grading in production: `RhythmPrompt` takes taps, and
+    `gradeRhythm` aligns the written onsets against them, so no detected onset
+    reaches it. This file makes that join itself.
+
+    Written as the condition rather than as a failure. The default window is
+    50 ms and 160 bpm writes tuplets closer than that, so the day a played
+    path exists it must pass `minSeparationSeconds` derived from the writing.
+    Both halves asserted, because the requirement is a difference: without
+    the contrast, a detector that lost nothing anywhere would satisfy it and
+    the window would look necessary when it was not.
+  */
+  it('needs the window derived from the writing, at the fastest tempo it offers', () => {
+    let lostWithTheDefault = 0;
     for (const take of takes(160, 24)) {
       const want = audible(take);
-      const got = heard(take);
-      const lost = want.filter((w) => !got.some((g) => Math.abs(g - w) < 0.03));
-      expect(lost, '160 bpm lost notes at').toEqual([]);
+      const lost = (got: number[]) => want.filter((w) => !got.some((g) => Math.abs(g - w) < 0.03));
+      lostWithTheDefault += lost(heard(take)).length;
+      expect(lost(heard(take, separationForOnsets(take))),
+        '160 bpm lost notes the written window should have kept').toEqual([]);
     }
+    expect(lostWithTheDefault,
+      'the default window lost nothing, so nothing here needs deriving one')
+      .toBeGreaterThan(0);
   });
 });
 
@@ -313,6 +327,8 @@ describe('a perfect performance, played and heard', () => {
     options: {
       countIn: boolean; silenceBefore?: number;
       frequencyHz?: number; decaySeconds?: number;
+      /** Derive the merge window from what was written, as a played path must. */
+      fromTheWriting?: boolean;
     },
   ) {
     const silenceBefore = options.silenceBefore ?? 0.3;
@@ -324,7 +340,10 @@ describe('a perfect performance, played and heard', () => {
       seconds: Math.max(...starts) + 1, sampleRate: RATE,
       decaySeconds: options.decaySeconds ?? 0.4,
     });
-    const taps = detectOnsets(signal, { sampleRate: RATE }).onsets
+    const taps = detectOnsets(signal, {
+      sampleRate: RATE,
+      minSeparationSeconds: options.fromTheWriting ? separationForOnsets(starts) : undefined,
+    }).onsets
       .map((onset) => onset.timeSeconds - lead)
       // The count-in's own clicks are attacks too, and they are not taps.
       .filter((t) => t > -0.05);
@@ -345,14 +364,20 @@ describe('a perfect performance, played and heard', () => {
     }
   });
 
-  it.fails('is marked correct at the fastest tempo it offers — known defect', () => {
-    // The merge above as a learner meets it: a bar played as written is marked
-    // wrong.
-    // Checked to fail by assertion.
-    for (const [seed, exercise] of exercises(160, 8).entries()) {
-      expect(gradeOf(exercise, { countIn: true }).correct,
-        `160 bpm seed ${seed}`).toBe(true);
+  /*
+    The same requirement where a learner would meet it, for the same future
+    path: a bar played exactly as written is marked wrong unless the window
+    comes from the writing.
+  */
+  it('needs that window to mark a bar played exactly as right', () => {
+    const sample = exercises(160, 8);
+    for (const [seed, exercise] of sample.entries()) {
+      expect(gradeOf(exercise, { countIn: true, fromTheWriting: true }).correct,
+        `160 bpm seed ${seed}: played exactly and marked wrong`).toBe(true);
     }
+    expect(sample.filter((e) => !gradeOf(e, { countIn: true }).correct).length,
+      'the default window marked every bar right, so deriving one buys nothing')
+      .toBeGreaterThan(0);
   });
 
   it('fails at 160 for the timing and not for the tone it was played in', () => {

@@ -115,6 +115,7 @@ export function generateKey(spec: ExerciseSpec<KeySettings>): KeyExercise {
 
 export function gradeKey(exercise: KeyExercise, response: KeyResponse): Result {
   const correct = response.keyId === exercise.keyId;
+  const chance = guessChance(exercise.choices.length);
   const asked = ALL_KEYS.find((k) => keyId(k) === exercise.keyId)!;
   const relative = relativeKey(asked);
   const letters = signatureLetters(asked);
@@ -127,12 +128,8 @@ export function gradeKey(exercise: KeyExercise, response: KeyResponse): Result {
       ? `Yes — ${described} is ${keyName(asked)}, and ${keyName(relative)} alongside it.`
       : `That signature is ${described}: ${keyName(asked)}. Its relative is ${keyName(relative)}.`,
     outcomes: [
-      { item: `key:${exercise.keyId}` as ItemId, correct, chance: guessChance(exercise.choices.length) },
-      {
-        item: `signature:${asked.accidentals}` as ItemId,
-        correct,
-        chance: guessChance(exercise.choices.length),
-      },
+      { item: `key:${exercise.keyId}` as ItemId, correct, chance },
+      { item: `signature:${asked.accidentals}` as ItemId, correct, chance },
     ],
   };
 }

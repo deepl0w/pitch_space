@@ -7,7 +7,7 @@ import { entryFor } from '../menu';
 import type { Clef } from '../../exercises/render/toVexflow';
 import { Actions, Panel, Picker, Readout } from '../controls';
 import { followSynth, usePlayer } from '../sound';
-import { ALL_KEYS, keyId, keyName } from '../../theory/key';
+import { ALL_KEYS, keyId, keyName, type Key } from '../../theory/key';
 import { chordSymbol, spellChord } from '../../theory/chord';
 import {
   DIATONIC_SEVENTHS, DIATONIC_TRIADS, type Degree, numeral, numeralText, realizeNumeral,
@@ -16,6 +16,18 @@ import { noteValue } from '../../theory/meter';
 import { CLEFS, OCTAVES, keyOptions } from './options';
 
 const DEGREES: Degree[] = [1, 2, 3, 4, 5, 6, 7];
+
+function tableFor(key: Key, sevenths: boolean) {
+  const tables = sevenths ? DIATONIC_SEVENTHS : DIATONIC_TRIADS;
+  return key.mode === 'major' ? tables.major : tables.minor;
+}
+
+/** Where `mark` sits among the key's seven, matched as written, or null. */
+function markedIndex(key: Key, sevenths: boolean, mark: string | undefined): number | null {
+  const table = tableFor(key, sevenths);
+  const i = DEGREES.findIndex((d) => numeralText(numeral(d, table[d - 1])) === mark);
+  return i < 0 ? null : i;
+}
 
 /** Title and lede come from the menu, so the card and this page cannot drift. */
 const entry = entryFor('key-chords');
@@ -26,8 +38,11 @@ export function KeyChords({ focus, mark }: { focus?: string; mark?: string }) {
     () => ALL_KEYS.some((k) => keyId(k) === focus) ? focus! : 'C_major',
   );
   const [sevenths, setSevenths] = useState(false);
-  // Which of the seven the instrument shows: one neck is readable, seven are not.
-  const [shown, setShown] = useState(0);
+  // Which of the seven the instrument shows, starting on the asked chord.
+  const [shown, setShown] = useState(() => {
+    const asked = ALL_KEYS.find((k) => keyId(k) === focus);
+    return (asked && markedIndex(asked, false, mark)) ?? 0;
+  });
   const diagram = useSettings((s) => s.doc.appearance.diagram);
   const [clef, setClef] = useState<Clef>('treble');
   const [octave, setOctave] = useState(4);
@@ -35,9 +50,7 @@ export function KeyChords({ focus, mark }: { focus?: string; mark?: string }) {
   const follow = usePlayAlong(followSynth);
 
   const key = ALL_KEYS.find((k) => keyId(k) === keyIdValue)!;
-  const table = key.mode === 'major'
-    ? (sevenths ? DIATONIC_SEVENTHS.major : DIATONIC_TRIADS.major)
-    : (sevenths ? DIATONIC_SEVENTHS.minor : DIATONIC_TRIADS.minor);
+  const table = tableFor(key, sevenths);
 
   const chords = useMemo(() => {
     const tonic = { ...key.tonic, octave };
@@ -47,20 +60,8 @@ export function KeyChords({ focus, mark }: { focus?: string; mark?: string }) {
     });
   }, [key, table, octave]);
 
-  // The asked chord, matched by written numeral so a non-diatonic one marks
-  // nothing, and only in the asked key so the mark does not travel.
-  const [markKey] = useState(keyIdValue);
-  const marked = keyIdValue !== markKey
-    ? -1
-    : chords.findIndex(({ numeral: n }) => numeralText(n) === mark);
-  const markedAt = marked < 0 ? null : marked;
-  // Seed the instrument with the mark on the first render only, match or not,
-  // so returning to the asked key never overrides the reader's choice.
-  const [shownSeeded, setShownSeeded] = useState(false);
-  if (!shownSeeded) {
-    setShownSeeded(true);
-    if (markedAt !== null) setShown(markedAt);
-  }
+  // Only in the asked key, so the mark does not travel with the picker.
+  const markedAt = keyIdValue === focus ? markedIndex(key, sevenths, mark) : null;
 
   const notes = useMemo(
     () => chords.map(({ chord }) => ({ pitches: spellChord(chord), value: noteValue('h') })),

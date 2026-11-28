@@ -66,9 +66,15 @@ export function SoundBox({
     return () => { observer.disconnect(); };
   }, []);
 
+  // A new press starts the wave in this render; the effect only ends it.
+  const [seenPlay, setSeenPlay] = useState(0);
+  if (seenPlay !== playedAt) {
+    setSeenPlay(playedAt);
+    if (playedAt !== 0) setPlaying(true);
+  }
+
   useEffect(() => {
     if (playedAt === 0) return undefined;
-    setPlaying(true);
     const timer = setTimeout(() => { setPlaying(false); }, lasts(voices) * 1000);
     until.current = timer;
     // Cleared on replay, or the earlier press's timer ends the new wave early.

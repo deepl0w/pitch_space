@@ -12,7 +12,7 @@ import { EXERCISE_FAMILIES, findFamily, memberOr } from '../../exercises/registr
 import { itemLabel } from '../../exercises/itemLabel';
 import { newAttemptId, newSeed } from '../../exercises/seed';
 import type {
-  AnyExerciseDefinition, AudioIn, AudioOut, CaptureStyle, ExerciseBase, ItemId, Result,
+  AnyExerciseDefinition, AudioIn, AudioOut, BaseSettings, CaptureStyle, ExerciseBase, ItemId, Result,
 } from '../../exercises/types';
 import { appSynth } from '../sound';
 import { appMicrophone } from '../microphone';
@@ -244,10 +244,12 @@ function ExerciseRound({ definition, audio, audioIn, capture, tally, settings }:
     left up under Listening would show the stave a listening question withholds.
     Answered questions stay until Next.
   */
-  const presentation = (settings as { presentation?: string } | null)?.presentation;
+  const presentation = (settings as BaseSettings | null)?.presentation;
   useEffect(() => {
     if (round && !round.result && presentation !== undefined
       && round.exercise.presentation !== presentation) {
+      // An effect because drawing a question mints a seed, which a render may not.
+      // oxlint-disable-next-line react/set-state-in-effect
       start();
     }
     // Fires on a change of mode only, not on the new round it draws.

@@ -7,13 +7,16 @@ import { useEffect, useState } from 'react';
  */
 export function useCountdown(running: boolean, seconds: number): number {
   const [left, setLeft] = useState(seconds);
+  // Reset when a take starts or stops: adjusted during render, not in an
+  // effect, so the first frame of a take already shows the full count.
+  const [was, setWas] = useState({ running, seconds });
+  if (was.running !== running || was.seconds !== seconds) {
+    setWas({ running, seconds });
+    setLeft(seconds);
+  }
 
   useEffect(() => {
-    if (!running) {
-      setLeft(seconds);
-      return undefined;
-    }
-    setLeft(seconds);
+    if (!running) return undefined;
     const tick = setInterval(() => {
       // Never below zero: analysis can run a little past the take's length.
       setLeft((remaining) => Math.max(0, remaining - 1));

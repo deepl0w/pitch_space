@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Overlay } from './ui/components/Overlay';
+import type { PageProps } from './ui/reference';
 import { CogIcon } from './ui/controls';
 import { Home } from './ui/screens/Home';
 import { Intervals } from './ui/screens/Intervals';
@@ -33,7 +34,7 @@ function useRoute(): [string, (route: string) => void] {
 
 // Every screen takes `go`; reference pages also take a `focus` when opened
 // from an answer (`ui/reference.ts`).
-type ScreenProps = { go(route: string): void; focus?: string; tonic?: string; mark?: string };
+type ScreenProps = PageProps & { go(route: string): void };
 const SCREENS: Partial<Record<string, (props: ScreenProps) => React.ReactElement>> = {
   intervals: Intervals,
   scales: Scales,

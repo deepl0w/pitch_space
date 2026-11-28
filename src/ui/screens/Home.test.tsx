@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GREENEST, standingHue, standingWord } from './Home';
+import { GREENEST, standingHue, standingWord } from '../standing';
 
 /**
  * How a card reads a line, after the user ruled it reads as a colour.

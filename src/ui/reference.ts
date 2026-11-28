@@ -22,6 +22,9 @@ export interface ReferenceTarget {
   readonly mark?: string;
 }
 
+/** What a reference page is opened with: the target, less where it lives. */
+export type PageProps = Partial<Omit<ReferenceTarget, 'route'>>;
+
 /** The tonic a mode's page opens on, when the item names a mode and no key. */
 const TONIC_KEY: Readonly<Record<Mode, string>> = { major: 'C_major', minor: 'A_minor' };
 const MODE_SCALE: Readonly<Record<Mode, string>> = { major: 'major', minor: 'natural_minor' };

@@ -8,11 +8,9 @@ import { CircleOfFifths } from '../screens/CircleOfFifths';
 import { Rhythms } from '../screens/Rhythms';
 import { entryFor } from '../menu';
 import { stopSound } from '../sound';
-import type { ReferenceRoute, ReferenceTarget } from '../reference';
+import type { PageProps, ReferenceRoute, ReferenceTarget } from '../reference';
 
-const PAGES: Record<
-  ReferenceRoute, (props: { focus?: string; tonic?: string; mark?: string }) => ReactElement
-> = {
+const PAGES: Record<ReferenceRoute, (props: PageProps) => ReactElement> = {
   intervals: Intervals,
   scales: Scales,
   chords: Chords,

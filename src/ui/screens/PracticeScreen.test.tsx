@@ -500,7 +500,7 @@ describe('changing the mode while a question is on screen', () => {
       'a reading start drew none, so the comparison has no two sides').toBe(true);
   });
 
-  it.fails('shows no stave once the panel says the question is by ear', () => {
+  it('shows no stave once the panel says the question is by ear', () => {
     /*
       Switch Reading to Listening with a question up and the stave stays
       fully drawn — `.score-host svg` present while `presentation` reads
@@ -508,7 +508,9 @@ describe('changing the mode while a question is on screen', () => {
       `+stave` an hour earlier and read past what it meant in Listening.
 
       Checked to fail by assertion rather than by throwing: run as a plain
-      `it` it reports "the stave outlived the mode that drew it".
+      `it` it reported "the stave outlived the mode that drew it". Fixed by
+      redrawing an unanswered question when the mode changes; the case is
+      a plain `it` now, and fails again if that is undone.
     */
     const screen = roundIn('Reading');
     act(() => { screen.button('Listening')?.click(); });
@@ -516,6 +518,16 @@ describe('changing the mode while a question is on screen', () => {
     if (host) act(() => { resizeTo(host, 760); });
 
     expect(staveShowing(screen), 'the stave outlived the mode that drew it').toBe(false);
+  });
+
+  it('leaves an answered question where it is, for the learner to read', () => {
+    // Redrawing an unanswered question costs nothing; discarding one the
+    // learner has answered takes away the verdict they are reading.
+    const screen = roundIn('Reading');
+    expect(screen.answer()).toBe(true);
+    const verdict = screen.container.querySelector('.verdict')?.textContent;
+    act(() => { screen.button('Listening')?.click(); });
+    expect(screen.container.querySelector('.verdict')?.textContent).toBe(verdict);
   });
 });
 

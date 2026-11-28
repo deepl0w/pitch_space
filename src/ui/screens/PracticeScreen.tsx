@@ -378,6 +378,33 @@ function ExerciseRound({ definition, audio, audioIn, capture, tally, settings }:
     });
   }
 
+  /*
+    A change of mode redraws an unanswered question in the new mode.
+
+    Every other setting applies from the next question (ADR 0031: a control
+    is true of the next question), and that leaves the one on screen
+    untouched without anything on screen contradicting the panel. The mode
+    is different in kind: it is *how* the question is asked, so a reading
+    question left up after the panel says Listening keeps its stave on show
+    — the exact thing a listening question exists to withhold. Found by the
+    user role and pinned as a known failure until now.
+
+    Only while unanswered. Nothing is recorded for the question replaced,
+    because nothing was asked of it; an answered one stays until Next, since
+    discarding the answer a learner is reading would be a worse surprise
+    than a stave in the wrong mode for one more question.
+  */
+  const presentation = (settings as { presentation?: string } | null)?.presentation;
+  useEffect(() => {
+    if (round && !round.result && presentation !== undefined
+      && round.exercise.presentation !== presentation) {
+      start();
+    }
+    // `round` and `start` are read, not watched: this answers a change of
+    // mode, and must not fire again because the round it drew is new.
+    // oxlint-disable-next-line exhaustive-deps
+  }, [presentation]);
+
   function respond(response: unknown) {
     // Guarded rather than only disabled in the prompt: a second response is
     // a second attempt at an exercise the user has already seen the answer

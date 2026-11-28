@@ -85,8 +85,9 @@ Six instances, two of them in records on this list:
   duration the base class does not — so a patch on the base prototype sees
   every oscillator and **no buffer source, ever, whether or not packs work**.
   The observation would have been identical on a perfectly healthy app. The
-  instrument could not have produced any other reading, and `packs.test.ts`
-  records it as the discovery method without saying so. Reported by main after
+  instrument could not have produced any other reading. `packs.test.ts`
+  recorded it as the discovery method without saying so, until the comment
+  sweep of 28 November; the account here is the surviving one. Reported by main after
   the same patch produced a *false* silence a day later, reproduced against an
   instrument that was not running at all; the differing `start` signatures are
   the spec's. **Since confirmed in the page** — `AudioBufferSourceNode.
@@ -101,8 +102,9 @@ Six instances, two of them in records on this list:
   plain build, and a 404 on the deployed site. Three of the four observed the
   absence without depending on which node type was scheduled. **The inference
   was right by luck; the sweep was not.** What saved the conclusion was that
-  the dud instrument was outnumbered, and `packs.test.ts` now credits the
-  three that carried it.
+  the dud instrument was outnumbered. `packs.test.ts` credited the three that
+  carried it until 28 November, when that comment was cut with the rest; the
+  crediting survives here, which is where a reader of this entry needs it.
 
 **The sixth instance also supplies the remedy this document has been short
 of, and it is not the one the rest of it implies.** Everything above says

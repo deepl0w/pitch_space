@@ -3,7 +3,8 @@ import { eventStarts, schedule } from '../audio/output/schedule';
 import { midiOf, type Pitch } from '../theory/pitch';
 
 /**
- * The app's one synth, and so its one AudioContext. A second instance would
+ * The app's one synth, and so the one output AudioContext (capture holds its
+ * own; ADR 0049's 18 October correction). A second instance would
  * be an audio graph `stopSound` cannot reach; an import test refuses
  * `new Synth()` anywhere else.
  */

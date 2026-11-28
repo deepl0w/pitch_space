@@ -565,11 +565,13 @@ reproduce exactly.
   kept current once.
 
   **A test case that looks redundant and is not needs a why too, and this
-  is that why, not history.** A test on the sweep guards against — the
-  screen actually passes a value a map test covers only in isolation, say
-  — reads as duplicated coverage without one line saying what it alone
-  catches, and invites deletion for the same reason an undocumented
-  deliberate gap invites filling. Cut once in the sweep and restored.
+  is that why, not history.** A test guarding a seam — the screen actually
+  passing a value a map test covers only in isolation, say, or every
+  exercise type driven through the same check because one could still
+  skip wiring it — reads as duplicated coverage without one line saying
+  what it alone catches, and invites deletion for the same reason an
+  undocumented deliberate gap invites filling. Cut once in the sweep and
+  restored.
 
   **"Match that density" was the instruction that grew this**, not a
   separate problem: each comment matched the last rather than a fixed

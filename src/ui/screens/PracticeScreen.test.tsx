@@ -250,9 +250,9 @@ describe('the readout under an answered question', () => {
   });
 
   it('opens the reference on the key the question was asked in', () => {
-    // `referenceFor`'s key argument is optional, so dropping it here would
-    // compile and open on the mode's plainest key. Read from the question,
-    // since the screen picks its own seed.
+    // Not redundant with reference.test.ts: that covers the map, and only this
+    // sees the screen actually pass `round.exercise.keyId`. Read from the
+    // question, since the screen picks its own seed.
     const s = screen('progression-id');
     s.start();
 

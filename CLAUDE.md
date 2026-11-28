@@ -555,9 +555,22 @@ reproduce exactly.
 
 ## Conventions
 
-- **Comments explain why, not what.** The existing ones give the reason a
-  threshold exists or a branch is there; match that density and tone rather than
-  annotating syntax.
+- **Comments explain why, not what, in one to three lines.** State the reason
+  a threshold exists or a branch is there, briefly enough to read in passing.
+  Not here: who found something, what an earlier version did, a date, or a
+  quoted measurement — a number worth trusting is cited from the test that
+  measures it, not pasted into the comment as a value that drifts the moment
+  the test does. History belongs in the commit message and, where it changed
+  a decision, in an ADR; a comment that also carries it is read twice and
+  kept current once.
+
+  **"Match that density" was the instruction that grew this**, not a
+  separate problem: each comment matched the last rather than a fixed
+  standard, and a standard set by the most recent instance has nowhere to
+  go but up. Comments reached 43% of non-test `src/` — about 10,500 lines —
+  before a sweep caught it. The rule above replaces the old one rather
+  than restating it, since a rule a reader can out-grow by matching it is
+  not a rule.
 - **Commit messages** are one imperative line saying what changed and why —
   `Target chord tones on strong beats so generated melodies imply their harmony`,
   not `fix melody gen`. Read `git log` before writing one.

@@ -4,6 +4,7 @@ import {
   sawtooth, scaled, silence, sine, startingAt,
 } from '../testing/signals';
 import { ONSET_FRAME_SECONDS, detectOnsets, frameSizeFor } from './onsetDetector';
+import { isPow2 } from './fft';
 
 function timesOf(signal: Float32Array, sampleRate = DEFAULT_SAMPLE_RATE): number[] {
   return detectOnsets(signal, { sampleRate }).onsets.map((o) => o.timeSeconds);
@@ -16,11 +17,60 @@ function worstError(detected: readonly number[], played: readonly number[]): num
 }
 
 describe('sizing the analysis from the rate the hardware gave us', () => {
-  it('is the 1024-sample frame at 44.1 kHz and the same duration at other rates', () => {
+  it('is the 1024-sample frame at 44.1 kHz, and 2048 once the rate has doubled', () => {
+    /*
+      Sizes only. This case used to be called "and the same duration at
+      other rates", which it never checked and which is not true: 1024
+      samples at 48 kHz is 21.3 ms where the declared frame is 23.2, and
+      the 2048 at 96 kHz is 21.3 ms as well. What the duration actually
+      does is the case below.
+    */
     expect(frameSizeFor(44_100)).toBe(1024);
     expect(frameSizeFor(48_000)).toBe(1024);
     expect(frameSizeFor(96_000)).toBe(2048);
     expect(ONSET_FRAME_SECONDS * 44_100).toBe(1024);
+  });
+
+  /**
+   * What "expressed in seconds because the browser picks the rate" buys.
+   *
+   * A frame has to be a power of two for the transform, so the duration
+   * cannot be held exactly at any rate but the one it was written for. What
+   * `nearestPow2` guarantees instead is that it is the nearer power of two
+   * *on a log scale*, which bounds the realised frame to a factor of √2 of
+   * the declared one either way — and the bound is reached, at the
+   * geometric midpoint between two sizes, so it is tight rather than
+   * generous.
+   *
+   * Swept rather than sampled at the rates hardware offers, because the
+   * worst case sits between them: it is near 62 kHz, which no device uses
+   * and which a list of real rates would therefore never find.
+   */
+  it('holds the frame within a factor of √2 of the duration it declares', () => {
+    let worst = 1;
+    let worstAt = 0;
+    for (let rate = 8_000; rate <= 192_000; rate++) {
+      const size = frameSizeFor(rate);
+      expect(isPow2(size), `${rate} Hz gave a frame of ${size}, which no transform can take`)
+        .toBe(true);
+      const ratio = (size / rate) / ONSET_FRAME_SECONDS;
+      const off = ratio > 1 ? ratio : 1 / ratio;
+      if (off > worst) { worst = off; worstAt = rate; }
+    }
+    expect(worst, `${worstAt} Hz is off the declared frame by more than the nearer power of two`)
+      .toBeLessThanOrEqual(Math.SQRT2 + 1e-12);
+    /*
+      And the bound is reached, so it is a measurement of this sizing rule
+      rather than a ceiling loose enough for any rule to pass under.
+
+      Not exactly: the worst rate the sweep can offer is a whole number of
+      hertz and the midpoint between two frame sizes is not, so the maximum
+      lands a few parts per million short. The tolerance is that gap and
+      nothing more — loosening it further would let a rule that merely
+      rounds down pass this as well.
+    */
+    expect(worst / Math.SQRT2, 'nothing reached the bound, so it says nothing about the rule')
+      .toBeGreaterThan(1 - 1e-5);
   });
 
   it('hops a quarter of the frame, which is the resolution it can place an onset to', () => {

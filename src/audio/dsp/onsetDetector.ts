@@ -72,9 +72,15 @@ export interface OnsetAnalysis {
  * 1024 samples at 44.1 kHz — 23 ms. Short, because this is a question about
  * *when*, not about *what*: the frame only has to be long enough for a
  * spectrum to be meaningful, and every sample it is longer smears the attack
- * it is trying to locate. Expressed in seconds because the browser picks the
- * rate; at 48 kHz the nearest power of two to 23 ms is still 1024, and at
- * 96 kHz it becomes 2048, which is the same 23 ms.
+ * it is trying to locate.
+ *
+ * Expressed in seconds because the browser picks the rate, and a frame has
+ * to be a power of two — so the duration is held near this figure rather
+ * than at it. `nearestPow2` bounds the realised frame to a factor of √2
+ * either way, which `onsetDetector.test.ts` measures across every rate from
+ * 8 to 192 kHz; the figures are there rather than here, because this
+ * sentence used to claim the frame was "the same 23 ms" at 48 and 96 kHz
+ * and it is 21.3 ms at both.
  */
 export const ONSET_FRAME_SECONDS = 1024 / 44_100;
 
